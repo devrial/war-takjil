@@ -25,6 +25,8 @@ export const U = {
   uReflM: { value: new THREE.Matrix4() },
   uReflOn: { value: 0 },
   uNoise: { value: null },
+  uLamp: { value: 0 }, // night map: strength of street lamps, stars and torch
+  uTorch: { value: new THREE.Vector3() },
 };
 
 /* ---------- tileable noise and texture sets ---------- */
@@ -75,6 +77,12 @@ export function patch(m, o = {}) {
     let f = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vFW;varying vec3 vWP;varying vec4 vRf;uniform sampler2D uNoise,uRefl;uniform float uReflOn;${FOG_GLSL}`);
     let pre = '';
     if (o.back) pre += `outgoingLight+=diffuseColor.rgb*uSunCol*${o.back.toFixed(3)};`;
+    if (o.lit) {
+      f = f.replace('uniform float uReflOn;', 'uniform float uReflOn,uLamp;uniform vec3 uTorch;');
+      pre += `if(uLamp>0.&&uTorch.z-vWP.z<95.){float lz=(-vWP.z-14.5)/20.,n=floor(lz+.5);vec3 d=vec3((mod(n,2.)<.5?3.3:-3.3)-vWP.x,5.2-vWP.y,(lz-n)*20.);float r2=dot(d,d);
+        float a=(.3+.7*max(dot(normal,normalize((viewMatrix*vec4(d,0.)).xyz)),0.))*46./(r2+4.);vec3 t=vWP-uTorch;float fw=-t.z,b=0.;if(fw<50.){float q=length(t.xy+vec2(0.,fw*.05))/(max(fw,0.)*.34+.7);
+        b=smoothstep(1.,.1,q)*smoothstep(-.4,2.5,fw)*2.1/(1.+fw*fw*.006)+.5/(1.+dot(t,t)*.22);}outgoingLight+=diffuseColor.rgb*(vec3(1.,.66,.34)*a+vec3(1.,.93,.78)*b)*uLamp;}`;
+    }
     if (o.rim) pre += `{float r=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=uSunCol*r*${o.rim.toFixed(3)}*(diffuseColor.rgb+.12);}`;
     if (o.road && LITE) {
       f = f.replace('#include <map_fragment>', `#include <map_fragment>\nfloat pn=texture2D(uNoise,vWP.xz/19.).r*.62+.19,damp=smoothstep(.34,.56,pn),pud=smoothstep(.48,.58,pn)*${o.road.toFixed(2)};diffuseColor.rgb*=mix(1.,.5,max(damp*.7,pud));`)
@@ -99,7 +107,7 @@ export function patch(m, o = {}) {
 }
 
 const surface = ({ roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }, p) => patch(LITE ? new THREE.MeshLambertMaterial({ vertexColors: true, ...o })
-  : new THREE.MeshStandardMaterial(Object.fromEntries(Object.entries({ vertexColors: true, roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }).filter(e => e[1] !== undefined))), p);
+  : new THREE.MeshStandardMaterial(Object.fromEntries(Object.entries({ vertexColors: true, roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }).filter(e => e[1] !== undefined))), { ...p, lit: 1 });
 export const MAT = {};
 export const TILE = { plaster: 3, roof: 1.6, metal: 1.4, wood: 1.1, fabric: .8, paving: 1.6, asphalt: 4, concrete: 3 };
 
@@ -199,11 +207,11 @@ const S = [
   ['ES BUAH', 'segar, dingin', '#0f6b4f', '#fff6d8'], ['KOLAK PISANG', 'santan asli', '#8a3b12', '#ffe9b0'], ['GORENGAN', 'masih panas', '#f2b01e', '#8c1c13'], ['ES CENDOL', 'gula aren', '#f6efd9', '#1c6b3a'],
   ['KURMA', 'curah & kotak', '#5b2412', '#ffd98a'], ['KLEPON', 'isi gula merah', '#2f7d32', '#ffffff'], ['ES KELAPA', 'muda, utuh', '#e8f0dc', '#1f6d3c'], ['KUE BASAH', 'lapis, dadar, lemper', '#c2255c', '#fff1f4'],
   ['BAKSO', 'urat & halus', '#c81e1e', '#ffe14d'], ['MIE AYAM', 'pangsit rebus', '#ffd21f', '#b01313'], ['PECEL LELE', 'ayam, bebek, tempe', '#f7f3e8', '#c0151b'], ['SATE MADURA', 'bumbu kacang', '#b3201b', '#fff'],
-  ['WARUNG KOPI', 'buka habis maghrib', '#2d1d14', '#f4d9a8'], ['FOTOKOPI', 'print, jilid', '#1d4fa0', '#fff'], ['LAUNDRY', 'kiloan', '#16789c', '#fff'], ['PANGKAS RAMBUT', 'pria', '#f4f4f0', '#163a7a'],
+  ['WARUNG KOPI', 'maghrib sampai imsak', '#2d1d14', '#f4d9a8'], ['WARTEG', 'lauk komplit', '#1d4fa0', '#fff'], ['NASI UDUK', 'sahur siap', '#16789c', '#fff'], ['PANGKAS RAMBUT', 'pria', '#f4f4f0', '#163a7a'],
   ['TOKO SEMBAKO', 'beras, minyak, gula', '#136a43', '#ffe45c'], ['APOTEK', '', '#fff', '#0d7a46'], ['PULSA & DATA', 'token listrik', '#d9480f', '#fff'], ['TOKO KAIN', 'sarung, mukena', '#5a2a6b', '#ffe6b8'],
-  ['HALTE', 'arah kampung', '#0d3b66', '#fff'], ['PARKIR', 'motor', '#1557b0', '#fff'], ['BUBUR AYAM', '', '#ffcf33', '#7a1f12'], ['TAMBAL BAN', '', '#22252a', '#ffd21f'],
+  ['HALTE', 'arah kampung', '#0d3b66', '#fff'], ['PARKIR', 'motor', '#1557b0', '#fff'], ['BUBUR AYAM', 'sahur & pagi', '#ffcf33', '#7a1f12'], ['TAMBAL BAN', '', '#22252a', '#ffd21f'],
 ];
-const WIDE = [['PASAR TAKJIL RAMADHAN', 'Setiap sore sampai maghrib', '#0f5b49', '#ffe7a3'], ['MARHABAN YA RAMADHAN', 'Warga RT 05', '#f7f0dc', '#0f5b49'], ['SELAMAT BERBUKA PUASA', 'Pengurus Masjid', '#b3281e', '#ffeec2'], ['BAGI TAKJIL GRATIS', 'silakan ambil secukupnya', '#f2b01e', '#5b1a10']];
+const WIDE = [['PASAR TAKJIL RAMADHAN', 'Setiap sore sampai maghrib', '#0f5b49', '#ffe7a3'], ['MARHABAN YA RAMADHAN', 'Warga RT 05', '#f7f0dc', '#0f5b49'], ['MARI MAKMURKAN MASJID', 'Tarawih, tadarus, kajian subuh', '#b3281e', '#ffeec2'], ['BAGI TAKJIL GRATIS', 'silakan ambil secukupnya', '#f2b01e', '#5b1a10']];
 export function makeSigns() {
   const c = document.createElement('canvas'); c.width = c.height = 2048; const x = c.getContext('2d'), R = rng(5);
   const put = (a, X, Y, W, Hh) => {
@@ -224,7 +232,7 @@ export function makeSky() {
   const m = new THREE.ShaderMaterial({
     uniforms: U, side: THREE.BackSide, depthWrite: false, depthTest: true, toneMapped: LITE,
     vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-    fragmentShader: `varying vec3 d;uniform vec3 uZenith,uHorizon;uniform sampler2D uNoise;uniform float uTime;${FOG_GLSL}
+    fragmentShader: `varying vec3 d;uniform vec3 uZenith,uHorizon;uniform sampler2D uNoise;uniform float uTime,uLamp;${FOG_GLSL}
     float cl(vec2 p){return texture2D(uNoise,p*.045).b*.62+texture2D(uNoise,p*.15+.3).r*.27+texture2D(uNoise,p*.5).g*.11;}
     void main(){vec3 v=normalize(d);float y=max(v.y,0.),s=max(dot(v,uSunDir),0.);
       vec3 c=mix(uHorizon,uZenith,pow(smoothstep(0.,.62,y),.62));
@@ -235,7 +243,8 @@ export function makeSky() {
       cc+=uSunCol*.42*pow(s,10.)*(1.-smoothstep(.485,.55,n));
       c=mix(c,cc,a*.92*smoothstep(.0,.14,y));
       float w=texture2D(uNoise,vec2(p.x*.02+p.y*.004,p.y*.11)).r;c+=(uHorizon*.35+uSunCol*.04)*smoothstep(.52,.75,w)*smoothstep(.12,.5,y)*.5;
-      c+=uSunCol*18.*smoothstep(.99965,.99988,s);
+      c+=uSunCol*18.*(uLamp>0.?smoothstep(.9990,.9993,s)*.5:smoothstep(.99965,.99988,s));
+      if(uLamp>0.){vec3 g=v*150.,i=floor(g);float h=fract(sin(dot(i,vec3(12.9898,78.233,37.719)))*43758.5453);c+=vec3(.75,.85,1.)*step(.994,h)*smoothstep(.34,.05,length(fract(g)-.5))*fract(h*913.)*smoothstep(.06,.3,y)*(1.-a);}
       c=mix(fogColor2(v),c,smoothstep(-.01,.16,v.y));gl_FragColor=vec4(c,1.);
       ${LITE ? '#include <tonemapping_fragment>\n#include <colorspace_fragment>' : ''}
     }`
@@ -244,18 +253,25 @@ export function makeSky() {
 }
 
 // golden hour (0) to maghrib (1), linear colours
-const K = [
+const DAY = { sore: [
   { el: 14.5, sun: [6.2, 4.0, 2.15], zen: [.13, .29, .60], hor: [1.0, .70, .43], fog: [.66, .50, .38], hemi: 1.0, env: 1.0 },
   { el: 8.5, sun: [5.6, 2.75, 1.05], zen: [.12, .19, .47], hor: [1.05, .50, .24], fog: [.56, .34, .24], hemi: .82, env: .9 },
   { el: 4.2, sun: [3.4, 1.15, .42], zen: [.075, .095, .30], hor: [.88, .30, .17], fog: [.33, .18, .19], hemi: .62, env: .85 },
-  { el: 1.2, sun: [1.5, .42, .22], zen: [.035, .05, .19], hor: [.52, .17, .17], fog: [.15, .095, .15], hemi: .5, env: .85 }];
-export function setTimeOfDay(t, L) {
+  { el: 1.2, sun: [1.5, .42, .22], zen: [.035, .05, .19], hor: [.52, .17, .17], fog: [.15, .095, .15], hemi: .5, env: .85 }],
+// before dawn: the "sun" is the moon, the horizon warms up towards imsak
+sahur: [
+  { el: 17, sun: [.36, .47, .76], zen: [.010, .020, .060], hor: [.036, .056, .122], fog: [.017, .027, .056], hemi: .75, env: .55 },
+  { el: 16, sun: [.36, .46, .73], zen: [.011, .022, .066], hor: [.044, .063, .132], fog: [.020, .030, .061], hemi: .75, env: .55 },
+  { el: 14.5, sun: [.38, .46, .70], zen: [.017, .032, .095], hor: [.130, .115, .190], fog: [.040, .044, .080], hemi: .85, env: .65 },
+  { el: 13, sun: [.42, .47, .70], zen: [.034, .058, .150], hor: [.420, .250, .230], fog: [.110, .085, .115], hemi: 1.0, env: .8 }] };
+export function setTimeOfDay(t, L, day = 'sore') {
+  const K = DAY[day], dark = day === 'sahur'; U.uLamp.value = dark ? 1 : 0;
   const f = clamp(t) * 3, i = Math.min(2, f | 0), k = f - i, a = K[i], b = K[i + 1], m = (p, q) => p.map((v, j) => lerp(v, q[j], k));
   const el = lerp(a.el, b.el, k) * Math.PI / 180;
-  U.uSunDir.value.set(.17, Math.tan(el), -1).normalize();
+  U.uSunDir.value.set(dark ? -.2 : .17, Math.tan(el), -1).normalize();
   U.uSunCol.value.setRGB(...m(a.sun, b.sun), THREE.LinearSRGBColorSpace); U.uZenith.value.setRGB(...m(a.zen, b.zen), THREE.LinearSRGBColorSpace);
   U.uHorizon.value.setRGB(...m(a.hor, b.hor), THREE.LinearSRGBColorSpace); U.uFogCol.value.setRGB(...m(a.fog, b.fog), THREE.LinearSRGBColorSpace);
-  const night = smooth(.35, .95, t);
+  const night = dark ? .8 : smooth(.35, .95, t);
   if (L) {
     L.sun.color.copy(U.uSunCol.value); L.hemi.intensity = lerp(a.hemi, b.hemi, k) * (LITE ? 2.4 : 1); L.hemi.color.copy(U.uZenith.value).lerp(U.uHorizon.value, .45).multiplyScalar(1.5); L.hemi.groundColor.copy(U.uHorizon.value).multiplyScalar(.32);
     L.envI = lerp(a.env, b.env, k);

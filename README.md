@@ -2,6 +2,8 @@
 
 Game lari 3D di browser. Pulang kantor, rebutan takjil sama empat saingan, belanja jangan sampai lewat budget, lalu sampai rumah sebelum adzan maghrib.
 
+Ada dua map: Sore (kantor, pasar takjil, rumah) dan Sahur (kampung malam, warung sahur, rumah sebelum imsak). Map Sahur kebuka setelah sampai rumah di map Sore.
+
 ![Suasana pasar takjil di dalam game](media/hero.webp)
 
 Video demo: [media/demo.mp4](media/demo.mp4)

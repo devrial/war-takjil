@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LITE, setLite, U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSigns, makeSky, setTimeOfDay, Post, Mirror } from './gfx.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose } from './people.js';
-import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
+import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, buildRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
 import { initAudio, setSound, hold, play, music } from './audio.js';
 
@@ -9,8 +9,25 @@ const $ = id => document.getElementById(id), LANE = 2.5, CHUNKS = 43, GOAL = CHU
 const PTS = { list: 100, off: 10, hot: 300, trap: -50, order: 500, change: 10, home: 300, sec: 10 }, RANK = [500, 300, 150, 0, 0];
 // prices are in thousands of rupiah; a note comes with its cost plus a little slack
 const SLACK = 1.22, rp = n => `Rp${n}.000`;
+// zones: 0 office, 1 takjil market, 2 village, 3 sahur stalls. Both maps share the length, the stage limits and the time.
+const MAPS = {
+  sore: {
+    id: 'sore', zones: [0, 1, 2], cross: ['jpo', 'pasar', 'kampung', 'gate', 'gapura'], over: i => i === ZONE[1] ? 'gate' : i === ZONE[2] ? 'gapura' : i >= ZONE[2] ? 'kampung' : i >= ZONE[1] ? 'pasar' : i % 4 === 2 ? 'jpo' : null, mover: 'ojek', best: 'best',
+    food: ['kolak', 'esbuah', 'kurma', 'gorengan', 'cendol', 'klepon', 'kelapa', 'lapis'], trap: ['sandal', 'petasan', 'kaus'], orders: ['Pesanan Ibu', 'Titipan tetangga', 'Buat anak masjid', 'Pesanan Bapak', 'Tambahan Ibu'],
+    lead: 'Rebutan takjil sama empat saingan, belanja jangan sampai lewat budget, lalu sampai rumah sebelum adzan maghrib.', clock: 'Menuju maghrib', stops: ['Kantor', 'Pasar', 'Rumah'], enter: ['', 'Masuk pasar takjil', 'Masuk kampung, rumah sudah dekat'], word: 'takjil', wrong: 'bukan takjil',
+    home: 'Sampai rumah sebelum maghrib!', late: 'Maghrib tiba, waktunya berbuka', call: 'bedug', endHome: 'Alhamdulillah, sampai rumah', endLate: 'Berbuka di jalan', subHome: t => `Masih ada ${t} sebelum adzan. Takjilnya langsung digelar di teras.`, subLate: m => `Adzan berkumandang ${m} meter dari rumah. Batalkan puasa dulu, pulangnya jalan santai.`,
+  },
+  sahur: {
+    id: 'sahur', night: 1, zones: [2, 3, 2], cross: ['malam', 'tenda', 'gapuraM'], over: i => i === ZONE[1] || i === ZONE[2] ? 'gapuraM' : i >= ZONE[1] && i < ZONE[2] ? 'tenda' : 'malam', mover: 'patrol', best: 'best-sahur',
+    food: ['nasi', 'telur', 'tempe', 'ayam', 'sop', 'teh', 'air', 'kurma'], trap: ['bantal', 'sandal', 'kaus'], orders: ['Pesanan Ibu', 'Titipan Bapak', 'Buat adik', 'Titipan tetangga', 'Tambahan Ibu'],
+    lead: 'Keluar rumah gelap-gelap, borong lauk di warung sahur sebelum direbut orang, lalu balik ke rumah sebelum imsak.', clock: 'Menuju imsak', stops: ['Kampung', 'Warung', 'Rumah'], enter: ['', 'Masuk deretan warung sahur', 'Balik ke kampung, rumah sudah dekat'], word: 'lauk', wrong: 'ga bisa dimakan',
+    home: 'Sampai rumah sebelum imsak!', late: 'Sudah imsak, lauknya masih di jalan', call: 'imsak', endHome: 'Sahur aman, sampai rumah', endLate: 'Keburu imsak', subHome: t => `Masih ada ${t} sebelum imsak. Lauknya langsung dibagi di meja.`, subLate: m => `Masih ${m} meter lagi ke rumah. Minum dulu mumpung belum adzan subuh.`,
+  },
+};
 const touch = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('wt-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('wt-' + k, JSON.stringify(v)); } catch { } } };
+
+let M = store.get('menang', false) && MAPS[store.get('map', 'sore')] || MAPS.sore;
 
 /* ---------- renderer and quality ---------- */
 const QUAL = {
@@ -44,63 +61,75 @@ function resize() {
 }
 
 /* ---------- prebuilt pieces ---------- */
-const lib = { side: [[], [], []], low: [[], [], []], pair: {}, cross: {}, item: {}, obst: {}, icon: {} }, envs = []; let sky, line, home, heroes = [], foes = [], halo;
-const total = 52; let done = 0;
+const lib = { side: [[], [], [], []], low: [[], [], [], []], pair: {}, cross: {}, item: {}, obst: {}, icon: {} }, ready = {}; let envs = [], sky, line, home, heroes = [], foes = [], halo;
+let total = 52, done = 0;
 const tick = () => { $('bar').style.width = Math.min(100, ++done / total * 100) + '%'; $('load').setAttribute('aria-valuenow', Math.min(100, done / total * 100) | 0); return new Promise(r => setTimeout(r)); };
 
 async function build() {
   await tick(); await makeMaterials(tick); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await tick();
   sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
-  if (!LITE) { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), gd = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: 0x3a3028 })); gd.rotation.x = -Math.PI / 2; gd.position.y = -14; const s2 = makeSky(); es.add(s2, gd);
-  for (let i = 0; i < 6; i++) { setTimeOfDay(i / 5); envs.push(pm.fromScene(es, .02, .1, 1000).texture); } } await tick();
+  await tick();
   for (const w of [0, 1]) { heroes.push(makeRunner(w)); await tick(); }
   foes = buildRivals(); foes.forEach(f => scene.add(f.root)); await tick();
-  const F = [sideOffice, sidePasar, sideKampung], n = Q.dens < 1 ? 4 : 6; setFolk(LITE ? .1 : Q.dens < 1 ? .064 : .042); for (let z = 0; z < 3; z++) for (let i = 0; i < n; i++) { lib.side[z].push(F[z](i, Q.dens)); lib.low[z].push(lowDetail(() => F[z](i, .3))); await tick(); }
-  for (let i = -1; i < CHUNKS; i++) if (!lib.pair[pairOf(i).join()]) { const [z, a, b] = pairOf(i); lib.pair[[z, a, b].join()] = [mergeSides(lib.side[z][a], lib.side[z][b]), mergeSides(lib.low[z][a], lib.low[z][b])]; await tick(); }
-  for (const c of ['pasar', 'kampung', 'jpo', 'gate', 'gapura']) lib.cross[c] = cross(c); await tick();
-  for (const o in OBST) { const g = lib.obst[o] = buildObst(o); if (LITE) { const b = new THREE.Box3().setFromObject(g), z = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), m = blob(z.x * 1.25, z.z * 1.15 + 1.1); m.position.x = c.x; m.position.z = c.z + .45; g.add(m); } } lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
-  for (const i of ITEMS) lib.item[i.id] = buildItem(i.id); icons(); await tick();
+  lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
   const road = (m, w) => { const g = new THREE.PlaneGeometry(w, CH, 1, 1), u = g.attributes.uv, t = m === MAT.road ? 4 : 1.6; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * w / t, u.getY(i) * CH / t); g.rotateX(-Math.PI / 2); g.translate(0, 0, -CH / 2); return [g, m]; };
-  lib.road = [road(MAT.road, 17.8), road(MAT.road, 9), road(MAT.roadK, 8.8)];
+  lib.road = [road(MAT.road, 17.8), road(MAT.road, 9), road(MAT.roadK, 8.8)]; lib.road.push(lib.road[1]);
   const hc = document.createElement('canvas'); hc.width = hc.height = 128; const x = hc.getContext('2d'), g = x.createRadialGradient(64, 64, 20, 64, 64, 62); g.addColorStop(0, 'rgba(255,190,70,.22)'); g.addColorStop(.62, 'rgba(255,190,70,.3)'); g.addColorStop(.76, 'rgba(255,226,150,1)'); g.addColorStop(.86, 'rgba(255,170,40,.5)'); g.addColorStop(1, 'rgba(255,170,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   const ht = new THREE.CanvasTexture(hc); halo = [new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.5, 1.2, .8) }), new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.1, .8, .45) })];
-  await document.fonts.ready;
-  // upload everything once so no piece stutters on first sight
-  resize(); const all = new THREE.Group(); [...Object.values(lib.pair).flat(), ...Object.values(lib.cross), ...Object.values(lib.obst), ...Object.values(lib.item)].forEach((p, i) => { const c = p.clone(); c.position.set(0, 0, -5 - i); all.add(c); }); all.add(tag('GRATIS', '#0c4a3c', '#ffffff'), tag('AWAS!', '#b3201b', '#ffffff'), new THREE.Mesh(halo[0], halo[1]), new THREE.Mesh(halo[2], halo[3])); all.traverse(o => { o.frustumCulled = false; });
-  for (const r of lib.road) { const m = new THREE.Mesh(...r); m.layers.set(1); m.receiveShadow = true; m.frustumCulled = false; all.add(m); } scene.add(all, home); setTimeOfDay(0, L); scene.environment = envs[0] ?? null; renderer.shadowMap.needsUpdate = true; if (Q.refl) mirror.render(scene, cam); U.uReflOn.value = Q.refl ? 1 : 0; if (LITE) { renderer.setRenderTarget(null); renderer.render(scene, cam); } else post.render(scene, cam, {}); scene.remove(all); await tick();
+  for (const h of heroes) { const t = h.torch = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(.028, .02, .17, 10), new THREE.MeshBasicMaterial({ color: 0x15171a })), l = new THREE.Mesh(new THREE.CircleGeometry(.025, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5.4, 4.2) })); c.rotation.x = -Math.PI / 2; l.position.z = -.087; l.rotation.y = Math.PI; t.add(c, l); t.position.set(0, -.08, -.03); t.rotation.x = -.9; t.visible = false; h.bones.haR.add(t); }
+  await document.fonts.ready; await pieces(M);
 }
 
-function icons() { // the HUD pictures are renders of the real models
-  const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, 1, .1, 10), N = 144, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4, type: THREE.HalfFloatType }); c.position.set(.55, 1.05, 1.75); c.lookAt(0, 0, 0); s.environment = envs[1] ?? null; s.environmentIntensity = 1.1;
+const F = [sideOffice, sidePasar, sideKampung, sideWarung], usable = (k, m) => k === m.mover || OBST[k].zones.some(z => m.zones.includes(z)) && (OBST[k].map ?? m.id) === m.id;
+// A map is built the first time it is chosen, so the menu never waits for a map nobody plays.
+async function pieces(m) {
+  if (ready[m.id]) return; const fresh = [], n = Q.dens < 1 ? 4 : 6;
+  if (!LITE) {
+    const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), gd = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: m.night ? 0x0b0d12 : 0x3a3028 })); gd.rotation.x = -Math.PI / 2; gd.position.y = -14; es.add(makeSky(), gd); const at = (t, d) => { setTimeOfDay(t, null, d); return pm.fromScene(es, .02, .1, 1000).texture; };
+    lib.day ??= at(.2, 'sore'); lib.env ??= {}; lib.env[m.id] = Array.from({ length: 6 }, (_, i) => at(i / 5, m.id));
+  } await tick();
+  setFolk(LITE ? .1 : Q.dens < 1 ? .064 : .042); for (const z of new Set(m.zones)) if (!lib.side[z].length) for (let i = 0; i < n; i++) { lib.side[z].push(F[z](i, Q.dens)); lib.low[z].push(lowDetail(() => F[z](i, .3))); await tick(); }
+  for (let i = -1; i < CHUNKS; i++) { const [z, a, b] = pairOf(i, m), k = [z, a, b].join(); if (lib.pair[k]) continue; fresh.push(...lib.pair[k] = [mergeSides(lib.side[z][a], lib.side[z][b]), mergeSides(lib.low[z][a], lib.low[z][b])]); await tick(); }
+  for (const c of m.cross) if (!lib.cross[c]) fresh.push(lib.cross[c] = cross(c)); await tick();
+  for (const o in OBST) if (!lib.obst[o] && usable(o, m)) { const g = lib.obst[o] = buildObst(o); if (LITE) { const b = new THREE.Box3().setFromObject(g), z = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), q = blob(z.x * 1.25, z.z * 1.15 + 1.1); q.position.x = c.x; q.position.z = c.z + .45; g.add(q); } fresh.push(g); } await tick();
+  const add = [...m.food, ...m.trap].filter(i => !lib.item[i]); for (const i of add) fresh.push(lib.item[i] = buildItem(i)); setTimeOfDay(.2, null); icons(add); await tick();
+  // upload everything once so no piece stutters on first sight
+  resize(); const all = new THREE.Group(), had = home.parent; fresh.forEach((p, i) => { const c = p.clone(); c.position.set(0, 0, -5 - i); all.add(c); }); all.add(tag('GRATIS', '#0c4a3c', '#ffffff'), tag('AWAS!', '#b3201b', '#ffffff'), new THREE.Mesh(halo[0], halo[1]), new THREE.Mesh(halo[2], halo[3])); all.traverse(o => { o.frustumCulled = false; });
+  for (const r of lib.road) { const q = new THREE.Mesh(...r); q.layers.set(1); q.receiveShadow = true; q.frustumCulled = false; all.add(q); } scene.add(all); if (!had) scene.add(home); setTimeOfDay(0, L, m.id); glowP.visible = !m.night; scene.environment = lib.env?.[m.id][0] ?? null; scene.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; if (Q.refl) mirror.render(scene, cam); U.uReflOn.value = Q.refl ? 1 : 0; if (LITE) { renderer.setRenderTarget(null); renderer.render(scene, cam); } else post.render(scene, cam, {}); scene.remove(all); ready[m.id] = 1; await tick();
+}
+// how many ticks pieces() will take, for the loading bar
+const work = m => { if (ready[m.id]) return 0; const n = Q.dens < 1 ? 4 : 6, p = new Set; for (const z of new Set(m.zones)) if (!lib.side[z].length) for (let i = 0; i < n; i++) p.add('s' + z + i); for (let i = -1; i < CHUNKS; i++) { const k = pairOf(i, m, n).join(); if (!lib.pair[k]) p.add(k); } return p.size + 5; };
+
+function icons(ids) { // the HUD pictures are renders of the real models
+  const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, 1, .1, 10), N = 144, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4, type: THREE.HalfFloatType }); c.position.set(.55, 1.05, 1.75); c.lookAt(0, 0, 0); s.environment = lib.day ?? null; s.environmentIntensity = 1.1;
   const d = new THREE.DirectionalLight(0xfff1d8, 3.2); d.position.set(-1, 2, 1.5); s.add(d, new THREE.HemisphereLight(0xffffff, 0xccaa88, 1.3)); const den = U.uFogDen.value, sc = U.uSunCol.value.clone(); U.uFogDen.value = 0; U.uSunCol.value.setRGB(.6, .5, .4);
   const px = new Uint16Array(N * N * 4), cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), h = THREE.DataUtils.fromHalfFloat;
-  for (const i of ITEMS) {
-    const m = lib.item[i.id].clone(); s.add(m); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(s, c); renderer.readRenderTargetPixels(rt, 0, 0, N, N, px); s.remove(m);
+  for (const id of ids) {
+    const m = lib.item[id].clone(); s.add(m); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(s, c); renderer.readRenderTargetPixels(rt, 0, 0, N, N, px); s.remove(m);
     for (let y = 0; y < N; y++) for (let X = 0; X < N; X++) { const a = (y * N + X) * 4, b = ((N - 1 - y) * N + X) * 4, al = clamp(h(px[a + 3])); for (let q = 0; q < 3; q++) { const v = clamp(h(px[a + q]) / Math.max(al, .001)); im.data[b + q] = 255 * (v <= .0031 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - .055); } im.data[b + 3] = al * 255; }
-    x.putImageData(im, 0, 0); lib.icon[i.id] = cv.toDataURL('image/png');
+    x.putImageData(im, 0, 0); lib.icon[id] = cv.toDataURL('image/png');
   }
   U.uFogDen.value = den; U.uSunCol.value.copy(sc); renderer.setRenderTarget(null); rt.dispose();
 }
 
 /* ---------- street streaming ---------- */
-const chunks = new Map(), zoneOf = i => i >= ZONE[2] ? 2 : i >= ZONE[1] ? 1 : 0;
-const pairOf = i => { const z = clamp(zoneOf(i), 0, 2), n = lib.side[z].length, pk = k => { const v = (k + n * 9) % n; return z === 2 && v === 2 ? 1 : v; }; return [z, z === 2 && i % 7 === 6 ? 2 : pk(i * 5 + 1), pk(i * 7 + 3)]; };
+const chunks = new Map(), segOf = i => i >= ZONE[2] ? 2 : i >= ZONE[1] ? 1 : 0, zoneOf = (i, m = M) => m.zones[segOf(i)];
+const pairOf = (i, m = M, n = lib.side[zoneOf(i, m)].length) => { const z = zoneOf(i, m), pk = k => { const v = (k + n * 9) % n; return z === 2 && v === 2 ? 1 : v; }; return [z, z === 2 && i % 7 === 6 ? 2 : pk(i * 5 + 1), pk(i * 7 + 3)]; };
 function chunk(i) {
   const g = new THREE.Group(), key = pairOf(i), z = key[0], [full, low] = lib.pair[key.join()].map(p => p.clone());
-  full.traverse(o => { o.layers.set(2); o.castShadow = false; }); low.traverse(o => o.layers.set(3)); g.userData = { full, low, far: null }; const m = new THREE.Mesh(...lib.road[z]); m.layers.set(1); m.receiveShadow = true; g.add(full, low, m); if (z < 2) g.add(lib.marks.clone());
-  const c = i === ZONE[1] ? 'gate' : i === ZONE[2] ? 'gapura' : z === 1 ? 'pasar' : z === 2 ? 'kampung' : i % 4 === 2 ? 'jpo' : null; if (c) g.add(lib.cross[c].clone()); g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
+  full.traverse(o => { o.layers.set(2); o.castShadow = false; }); low.traverse(o => o.layers.set(3)); g.userData = { full, low, far: null }; const m = new THREE.Mesh(...lib.road[z]); m.layers.set(1); m.receiveShadow = true; g.add(full, low, m); if (z !== 2) g.add(lib.marks.clone());
+  const c = M.over(i); if (c) g.add(lib.cross[c].clone()); g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
 }
 function stream(dist) { const a = Math.floor(dist / CH), lo = a - 1, hi = Math.min(CHUNKS - 1, a + Q.ahead); for (const [i, g] of chunks) if (i < lo || i > hi) { scene.remove(g); chunks.delete(i); } for (let i = lo; i <= hi; i++) if (!chunks.has(i)) chunk(i); for (const [i, g] of chunks) { const u = g.userData, far = i > a + (LITE ? 0 : Q.dens < 1 ? 1 : 2); if (far !== u.far) { u.far = far; u.full.visible = !far; u.low.traverse(o => { far ? o.layers.enable(2) : o.layers.disable(2); if (o.isMesh) { o.userData.cs ??= o.castShadow; o.castShadow = o.userData.cs && (!far || !!o.material.emissiveMap); } }); } } home.visible = dist > GOAL - Q.ahead * CH - 20; }
 
 /* ---------- game state ---------- */
-const ORDERS = ['Pesanan Ibu', 'Titipan tetangga', 'Buat anak masjid', 'Pesanan Bapak', 'Tambahan Ibu'];
-let st = 'load', who = store.get('who', 0), sound = store.get('sound', true), S = null, hero, tCam = 0, clock = 0, night = 0;
+let swapping = false, st = 'load', who = store.get('who', 0), sound = store.get('sound', true), S = null, hero, tCam = 0, clock = 0, night = 0;
 const pTarget = newPose(), pTmp = newPose(), look = new THREE.Vector3(), camP = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const items = new Set(), obst = new Set(), debris = [];
 
 const priceOf = id => ITEMS.find(i => i.id === id).price;
 function newOrder(n) {
-  const R = S.R, ids = ITEMS.filter(i => !i.trap && !(S.order?.some(o => o.id === i.id))).map(i => i.id).sort(() => R() - .5).slice(0, 3); S.order = ids.map((id, i) => ({ id, need: [2, 2, 1][i] + (n > 1 && i === 2 ? 1 : 0), got: 0 }));
+  const R = S.R, ids = M.food.filter(i => !S.order?.some(o => o.id === i)).sort(() => R() - .5).slice(0, 3); S.order = ids.map((id, i) => ({ id, need: [2, 2, 1][i] + (n > 1 && i === 2 ? 1 : 0), got: 0 }));
   S.orderN = n; S.budget = S.money = Math.ceil(S.order.reduce((a, o) => a + o.need * priceOf(o.id), 0) * SLACK); drawOrder(true);
 }
 const wanted = id => S?.order?.find(o => o.id === id && o.got < o.need);
@@ -122,24 +151,24 @@ function putItem(id, lane, z, y = 0, o2 = {}) {
   if (!it.trap) { o.t = o2.hot ? tag('SISA 1', '#b3201b', '#fff6df') : free ? tag('GRATIS', '#0c4a3c', '#ffffff') : price < it.price ? tag(`${price} ribu`, '#ffc02e', '#2a1c12') : price > it.price ? tag(`${price} ribu`, '#2a1c12', '#ffb0a0') : tag(`${price} ribu`, '#fff6df', '#2a1c12'); if (o2.hot) o.t.scale.set(1.7, .64, 1); scene.add(o.t); } o.a = new THREE.Mesh(halo[0], halo[1]); o.a.position.y = -.68; o.b = new THREE.Mesh(halo[2], halo[3]); o.b.position.z = -.25; o.a.layers.set(1); o.b.layers.set(1); o.g.add(o.a, o.b); return o;
 }
 function dropItem(o) { scene.remove(o.g); if (o.t) scene.remove(o.t); items.delete(o); }
-function pick() { const R = S.R, t = R(); if (t < .2) return ITEMS[8 + (R() * 3 | 0)].id; if (t < .62) { const w = S.order.filter(o => o.got < o.need); if (w.length) return w[R() * w.length | 0].id; } return ITEMS[R() * 8 | 0].id; }
+function pick() { const R = S.R, t = R(); if (t < .2) return M.trap[R() * 3 | 0]; if (t < .62) { const w = S.order.filter(o => o.got < o.need); if (w.length) return w[R() * w.length | 0].id; } return M.food[R() * 8 | 0]; }
 
 // Every row leaves at least one lane that can be passed; trucks reserve their lane.
 function spawnRow(z) {
-  const R = S.R, zn = zoneOf(z / CH | 0), hard = clamp(z / GOAL), lanes = [-1, 0, 1].sort(() => R() - .5), free = l => S.block[l + 1] < z, gap = lerp(24, 27, hard);
+  const R = S.R, seg = segOf(z / CH | 0), zn = M.zones[seg], hard = clamp(z / GOAL), lanes = [-1, 0, 1].sort(() => R() - .5), free = l => S.block[l + 1] < z, gap = lerp(24, 27, hard);
   if (z > GOAL - 60) return z + 1e9;
   if (z > S.nextHot && z < GOAL - 160) { // one last portion, and everybody wants it
     S.nextHot = z + 330; const w = S.order.filter(o => o.got < o.need), id = (w[0] ?? S.order[0]).id, l = R() * 3 - 1 | 0; if (S.block.every(b => b < z)) { const pull = foes.map(() => -5 + R() * 7.5); pull[R() * 4 | 0] = 1.5 + R() * 2; putItem(id, l, z + 14, 0, { hot: 1, pull }); return z + 14 + gap * .7; }
   }
-  const av = lanes.filter(free), types = Object.keys(OBST).filter(k => OBST[k].zones.includes(zn) && k !== 'truk'); let used = [];
-  if (av.length === 3 && R() < .16 && zn < 2 && z < GOAL - 200) { const l = av[0], c = z + 9; addObj(obst, { id: 'truk', lane: l, z: c }, lib.obst.truk); S.block[l + 1] = c + 14; const p = pick(); for (let i = 0; i < 4; i++) putItem(i === 3 ? pick() : p, l, c - 1.5 + i * 2.6, 1.75); used = [l]; }
-  else if (av.length === 3 && R() < .16 && z > 160) { const l = av[0]; addObj(obst, { id: 'ojek', lane: l, z, meet: z }, lib.obst.ojek); S.block[l + 1] = z + gap * 2.4; used = [l]; }
+  const av = lanes.filter(free), types = Object.keys(OBST).filter(k => OBST[k].zones.includes(zn) && k !== 'truk' && usable(k, M)); let used = [];
+  if (av.length === 3 && R() < .16 && OBST.truk.zones.includes(zn) && z < GOAL - 200) { const l = av[0], c = z + 9; addObj(obst, { id: 'truk', lane: l, z: c }, lib.obst.truk); S.block[l + 1] = c + 14; const p = pick(); for (let i = 0; i < 4; i++) putItem(i === 3 ? pick() : p, l, c - 1.5 + i * 2.6, 1.75); used = [l]; }
+  else if (av.length === 3 && R() < .16 && z > 160) { const l = av[0]; addObj(obst, { id: M.mover, lane: l, z, meet: z }, lib.obst[M.mover]); S.block[l + 1] = z + gap * 2.4; used = [l]; }
   else {
     const n = Math.min(av.length, R() < .3 + hard * .3 ? 3 : R() < .7 ? 2 : 1); let open = av.length < 3 || n < 3;
     for (let i = 0; i < n; i++) { let id = types[R() * types.length | 0]; const soft = OBST[id].h || OBST[id].slide; if (i === n - 1 && !open && !soft) { id = types.filter(t => OBST[t].h || OBST[t].slide)[R() * 2 | 0]; } if (OBST[id].h || OBST[id].slide) open = true; const l = av[i]; addObj(obst, { id, lane: l, z }, lib.obst[id]); used.push(l); if (OBST[id].h && R() < .5) putItem(pick(), l, z, 1.35); }
   }
   // choices of takjil between obstacle rows
-  const m = z + gap * .5, k = R() < .72 ? 3 : 2; [-1, 0, 1].sort(() => R() - .5).slice(0, k).forEach(l => { if (S.block[l + 1] > m) return; const id = pick(), free = zn === 0 && R() < .25 ? { free: 1 } : {}; putItem(id, l, m, 0, free); if (zn === 1 && R() < .55 || R() < .2) putItem(id, l, m + 2.4); });
+  const m = z + gap * .5, k = R() < .72 ? 3 : 2; [-1, 0, 1].sort(() => R() - .5).slice(0, k).forEach(l => { if (S.block[l + 1] > m) return; const id = pick(), free = seg === 0 && R() < .25 ? { free: 1 } : {}; putItem(id, l, m, 0, free); if (seg === 1 && R() < .55 || R() < .2) putItem(id, l, m + 2.4); });
   return z + gap;
 }
 
@@ -160,7 +189,7 @@ cv.addEventListener('pointermove', e => { if (!sw) return; const x = e.clientX -
 const itemName = id => ITEMS.find(i => i.id === id).name, score = () => { const n = S.n; return ['list', 'off', 'hot', 'trap', 'order', 'change'].reduce((a, k) => a + n[k] * PTS[k], 0); };
 const rank = () => 1 + foes.filter(f => f.n > S.bag).length;
 function drawOrder(fresh) {
-  $('ordername').textContent = ORDERS[S.orderN % ORDERS.length]; $('orderlist').replaceChildren(...S.order.map(o => { const li = document.createElement('li'), im = new Image(44, 44), nm = document.createElement('span'), q = document.createElement('b'); im.src = lib.icon[o.id]; im.alt = ''; nm.textContent = itemName(o.id); q.textContent = `${o.got}/${o.need}`; li.append(im, nm, q); li.className = o.got >= o.need ? 'ok' : ''; return li; }));
+  $('ordername').textContent = M.orders[S.orderN % 5]; $('orderlist').replaceChildren(...S.order.map(o => { const li = document.createElement('li'), im = new Image(44, 44), nm = document.createElement('span'), q = document.createElement('b'); im.src = lib.icon[o.id]; im.alt = ''; nm.textContent = itemName(o.id); q.textContent = `${o.got}/${o.need}`; li.append(im, nm, q); li.className = o.got >= o.need ? 'ok' : ''; return li; }));
   $('money').textContent = rp(S.money).replace('Rp0.000', 'Rp0'); $('purse').style.width = clamp(S.money / S.budget) * 100 + '%'; const left = S.order.reduce((a, o) => a + (o.need - o.got) * priceOf(o.id), 0); $('cash').classList.toggle('tight', S.money < left);
   if (fresh) { $('nota').classList.remove('new'); void $('nota').offsetWidth; $('nota').classList.add('new'); }
 }
@@ -174,7 +203,7 @@ function take(o) {
   const w = wanted(o.id), it = ITEMS.find(i => i.id === o.id);
   if (o.price > S.money) { if (!o.nope) { o.nope = 1; play('bad'); say(`Uang kurang ${rp(o.price - S.money)}, ${it.name} ga kebeli`, 'bad'); shake('cash'); } return; }
   dropItem(o); burst(o.g.position, it.trap ? 0x8a8f94 : w ? 0xffc04a : 0xf6ead0, w ? 12 : 6); S.money -= o.price; const cost = o.free ? 'gratis' : rp(o.price);
-  if (it.trap) { S.n.trap++; S.streak = 0; play('bad'); say(`${it.name}, bukan takjil! ${PTS.trap}`, 'bad'); drawScore(); return; }
+  if (it.trap) { S.n.trap++; S.streak = 0; play('bad'); say(`${it.name}, ${M.wrong}! ${PTS.trap}`, 'bad'); drawScore(); return; }
   S.bag++; if (o.hot) S.n.hot++;
   if (w) { w.got++; S.n.list++; S.streak++; play('good', S.streak); } else { S.n.off++; play('meh'); }
   if (S.order.every(q => q.got >= q.need)) { S.n.order++; S.n.change += S.money; play('full'); say(`Nota lengkap! +${PTS.order}, kembalian ${S.money ? rp(S.money) : 'pas'}`, 'good'); newOrder(S.orderN + 1); }
@@ -192,15 +221,15 @@ function foeTake(r, o) {
 }
 function knock(r) {
   r.stun = 1.3; r.firm = 9; r.tele = 0; r.cool = Math.min(r.cool, 3.5); r.v = 4; r.d = Math.min(r.d, S.dist - .7); const l = r.lane + (S.lane - S.prev); if (Math.abs(l) <= 1 && !blocked(obst, l, r.d)) r.lane = l; play('hit'); burst(r.root.position.clone().setY(1.2), 0xffc04a, 14); if (r.v > 0) r.slide = 0;
-  if (r.n > 0) { r.n--; const w = S.order.filter(o => o.got < o.need); let z = S.dist + S.speed * .8 + 3; for (let i = 0; i < 4 && [...obst].some(o => o.lane === S.lane && Math.abs(o.z - z) < OBST[o.id].d + 2); i++) z += 4; const o = putItem(S.R() < .75 ? w[S.R() * w.length | 0].id : pickFood(), S.lane, z, 0, { free: 1 }); o.mine = 1; say(`${r.name} oleng, takjilnya jatuh!`, 'good'); } else say(`${r.name} oleng!`, 'good'); drawScore();
+  if (r.n > 0) { r.n--; const w = S.order.filter(o => o.got < o.need); let z = S.dist + S.speed * .8 + 3; for (let i = 0; i < 4 && [...obst].some(o => o.lane === S.lane && Math.abs(o.z - z) < OBST[o.id].d + 2); i++) z += 4; const o = putItem(S.R() < .75 ? w[S.R() * w.length | 0].id : pickFood(), S.lane, z, 0, { free: 1 }); o.mine = 1; say(`${r.name} oleng, ${M.word}nya jatuh!`, 'good'); } else say(`${r.name} oleng!`, 'good'); drawScore();
 }
-const pickFood = () => ITEMS[S.R() * 8 | 0].id;
+const pickFood = () => M.food[S.R() * 8 | 0];
 function shoved(r) {
   const dir = Math.sign(S.lane - r.lane), l = S.lane + dir; play('hit'); S.hitFx = .45; S.speed *= .75; S.streak = 0; r.v += 1;
-  if (Math.abs(l) <= 1 && !blocked(obst, l, S.dist + 1, 3)) { S.prev = S.lane; S.lane = l; say(`Disenggol ${r.name}!`, 'bad'); } else if (S.bag > 0) { S.bag--; r.n++; say(`${r.name} nyomot satu takjil dari kresek!`, 'bad'); } drawScore();
+  if (Math.abs(l) <= 1 && !blocked(obst, l, S.dist + 1, 3)) { S.prev = S.lane; S.lane = l; say(`Disenggol ${r.name}!`, 'bad'); } else if (S.bag > 0) { S.bag--; r.n++; say(`${r.name} nyomot satu ${M.word} dari kresek!`, 'bad'); } drawScore();
 }
 function hit(o) {
-  const t = OBST[o.id]; S.stun = 1; S.safe = 2.1; S.time -= HIT_COST; S.speed = 3.5; S.streak = 0; S.hitFx = 1; S.slide = 0; play('hit'); if (t.move) play('horn');
+  const t = OBST[o.id]; S.stun = 1; S.safe = 2.1; S.time -= HIT_COST; S.speed = 3.5; S.streak = 0; S.hitFx = 1; S.slide = 0; play('hit'); if (t.move) play(t.call ?? 'horn');
   let lost = 0; for (const q of S.order) while (q.got > 0 && lost < 1) { q.got--; S.n.list--; S.bag--; S.money = Math.min(S.budget, S.money + Math.ceil(priceOf(q.id) / 2)); lost++; const g = lib.item[q.id].clone(); g.position.set(S.x, S.y + 1.1, -S.dist); fling(g, 1); }
   if (t.h || t.slide) { obst.delete(o); fling(o.g, 2.2); }
   else if (t.plat) S.lane = S.prev !== undefined && S.prev !== S.lane ? S.prev : S.lane || 1;
@@ -209,7 +238,7 @@ function hit(o) {
     const l = [-1, 0, 1].filter(l => l !== S.lane && near(l).every(soft)).sort((a, b) => Math.abs(a - S.lane) - Math.abs(b - S.lane))[0];
     if (l !== undefined) { for (const q of near(l)) { obst.delete(q); fling(q.g, 1.6); } S.lane = l; }
   }
-  say(lost ? `Jatuh! Takjil tumpah, waktu -${HIT_COST} detik` : `Jatuh! Waktu -${HIT_COST} detik`, 'bad'); drawOrder(); drawScore();
+  say(lost ? `Jatuh! Ada ${M.word} tumpah, waktu -${HIT_COST} detik` : `Jatuh! Waktu -${HIT_COST} detik`, 'bad'); drawOrder(); drawScore();
 }
 function fling(g, p) { if (!g.parent) scene.add(g); debris.push({ g, v: new THREE.Vector3((Math.random() - .5) * 5 * p, 4 + Math.random() * 3 * p, -5 * p - Math.random() * 6), w: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(9), t: 1.8 }); }
 // Sparks move in the vertex shader. Each instance matrix only stores velocity, birth time and origin, so a burst is one upload.
@@ -228,7 +257,7 @@ function run(dt) {
   while (s.next < s.dist + (Q.ahead > 5 ? 190 : 130)) s.next = spawnRow(s.next); stream(s.dist);
   const slide = s.slide > 0 && s.y < s.ground + .3;
   for (const o of obst) {
-    const t = OBST[o.id]; if (t.move) { const d = o.meet - s.dist; o.z = o.meet + d * .55; o.g.position.z = -o.z; if (!o.hk && d < 42) { o.hk = 1; play('horn'); } } if (o.z < s.dist - 16) { scene.remove(o.g); obst.delete(o); continue; }
+    const t = OBST[o.id]; if (t.move) { const d = o.meet - s.dist; o.z = o.meet + d * t.move; o.g.position.z = -o.z; if (t.call) o.g.position.y = Math.abs(Math.sin(clock * 8)) * .05; if (!o.hk && d < 42) { o.hk = 1; play(t.call ?? 'horn'); } } if (o.z < s.dist - 16) { scene.remove(o.g); obst.delete(o); continue; }
     if (s.safe > 0 || o.dead) continue; const dz = Math.abs(o.z - s.dist), dx = Math.abs(o.lane * LANE - s.x);
     if (t.plat) { const lz = o.z - s.dist; if (dx < 1.45 && lz < 3 && lz > -8 && s.y < 1) hit(o); continue; }
     if (dz > t.d + .25 || dx > 1.2) continue; const y = s.y; if (t.h ? y < t.h - .28 : t.slide ? !slide : y < (t.top ?? 9)) { hit(o); break; }
@@ -236,7 +265,7 @@ function run(dt) {
   updateRivals(foes, dt, { s, items, obst, top, goal: GOAL, take: foeTake, shove: shoved, warn: () => play('tick') });
   for (const o of items) if (o.hot && !o.told && o.z - s.dist < 62) { o.told = 1; play('horn'); say(`Sisa 1 ${itemName(o.id)}! Rebut!`, 'war'); }
   for (const o of items) { if (o.z < s.dist - 5) { dropItem(o); continue; } if (Math.abs(o.z - s.dist) < .95 && Math.abs(o.lane * LANE - s.x) < 1.05 && Math.abs(o.y - .1 - (s.y + (slide ? .45 : .95))) < 1.15) take(o); }
-  const z = zoneOf(s.dist / CH | 0); if (z !== s.zone) { if (s.zone !== undefined) say(['', 'Masuk pasar takjil', 'Masuk kampung, rumah sudah dekat'][z]); s.zone = z; }
+  const z = segOf(s.dist / CH | 0); if (z !== s.zone) { if (s.zone !== undefined) say(M.enter[z]); s.zone = z; }
   if (s.dist >= GOAL - 7) finish(true); else if (s.time <= 0) { s.time = 0; finish(false); }
 }
 function animate(dt) {
@@ -270,9 +299,9 @@ function camera(dt) {
   cam.position.copy(camP); cam.position.x += (Math.random() - .5) * sh; cam.position.y += (Math.random() - .5) * sh; cam.up.set(calm ? 0 : -s.roll * .11, 1, 0); cam.lookAt(s.look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
 }
 function world(dt) {
-  const s = S, t = st === 'menu' ? .06 : clamp(1 - s.time / LIMIT); night = setTimeOfDay(t, L); const e = envs[Math.round(t * 5)] ?? null; if (scene.environment !== e) scene.environment = e; scene.environmentIntensity = L.envI * .85;
+  const s = S, t = st === 'menu' ? .06 : clamp(1 - s.time / LIMIT); night = setTimeOfDay(t, L, M.id); const e = envs[Math.round(t * 5)] ?? null; if (scene.environment !== e) scene.environment = e; scene.environmentIntensity = L.envI * .85;
   const d = tmpV.copy(U.uSunDir.value); d.y = Math.max(d.y, .1); d.normalize(); const gx = Math.round(s.x * .3 * 8) / 8, gz = Math.round((-s.dist - 24) * 2) / 2; sun.target.position.set(gx, 0, gz); sun.position.copy(sun.target.position).addScaledVector(d, 190); sun.target.updateMatrixWorld(); fill.intensity = lerp(.55, .28, night);
-  sky.position.copy(cam.position); line.position.set(0, 0, -s.dist); glowP.position.set(s.x * .4, 4, -s.dist - 2); glowP.intensity = night * 26 * (s.dist < ZONE[1] * CH ? .5 : 1);
+  sky.position.copy(cam.position); line.position.set(0, 0, -s.dist); glowP.position.set(s.x * .4, 4, -s.dist - 2); U.uTorch.value.set(s.x, s.y + 1.1, -s.dist); glowP.intensity = M.night ? 0 : night * 26 * (s.dist < ZONE[1] * CH ? .5 : 1);
   for (const o of items) { const on = o.hot || !!wanted(o.id); o.a.visible = o.b.visible = on; o.g.rotation.y = clock * 1.9 + o.ph; o.b.rotation.y = -o.g.rotation.y; o.b.position.set(0, 0, 0); o.g.position.y = o.y + Math.sin(clock * 3 + o.ph) * .07; if (o.t) { o.t.position.set(o.lane * LANE, o.y + (o.hot ? 1.35 : .82), -o.z); o.t.visible = o.z - s.dist < 48; } }
   for (let i = debris.length - 1; i >= 0; i--) { const q = debris[i]; q.t -= dt; q.v.y -= 20 * dt; q.g.position.addScaledVector(q.v, dt); if (q.g.position.y < .1) { q.g.position.y = .1; q.v.y *= -.4; q.v.multiplyScalar(.8); } q.g.rotation.x += q.w.x * dt; q.g.rotation.y += q.w.y * dt; q.g.rotation.z += q.w.z * dt; if (q.t < 0) { scene.remove(q.g); debris.splice(i, 1); } }
   if (LITE) blobs(s);
@@ -330,26 +359,38 @@ function step(dt) {
 /* ---------- screens ---------- */
 const show = id => { for (const s of document.querySelectorAll('.scr')) s.hidden = s.id !== id; $('hud').hidden = !(st === 'run' || st === 'pause' || (st === 'end' && !S.shown)); };
 function pickHero(i, focus) { who = i; store.set('who', i); if (hero) scene.remove(hero.root); hero = heroes[i]; scene.add(hero.root); for (const b of document.querySelectorAll('input[name=who]')) b.checked = +b.value === i; }
-function menu() { st = 'menu'; music(false); reset(); tCam = 0; camP.set(0, 0, 0); S.look = null; const b = store.get('best', null); $('best').textContent = b === null ? '' : `Skor terbaik di perangkat ini: ${b.toLocaleString('id-ID')}`; show('menu'); camera(1); camP.copy(tmpV); $('play').focus({ preventScroll: true }); }
-function start() { initAudio(); hold(false); const from = st === 'menu'; if (!from) reset(); else { S.next = 46; } st = 'run'; tCam = 1.4; S.speed = 2; show(''); hudT = ''; drawHud(); music(true); say('Ambil yang ada di nota!', 'good'); document.activeElement?.blur?.(); if (!from) { camP.set(0, 5, 9); S.look = null; } }
+const mapUi = () => {
+  const open = !!store.get('menang', false); for (const b of document.querySelectorAll('input[name=map]')) { b.checked = b.value === M.id; if (b.value === 'sahur') b.disabled = !open; } $('locknote').hidden = open;
+  $('lead').textContent = M.lead; $('clocklabel').textContent = M.clock; $('stops').replaceChildren(...M.stops.map(t => { const e = document.createElement('span'); e.textContent = t; return e; })); $('boardtitle').textContent = `Jumlah ${M.word}`;
+  const b = store.get(M.best, null); $('best').textContent = b === null ? '' : `Skor terbaik map ${M.night ? 'Sahur' : 'Sore'}: ${b.toLocaleString('id-ID')}`;
+};
+async function pickMap(id) {
+  const m = MAPS[id]; if (m === M || swapping) return; swapping = true;
+  if (!ready[id]) { done = 0; total = work(m); $('bar').style.width = 0; $('loadmsg').textContent = m.night ? 'Warung sahur lagi pasang tenda...' : 'Pedagang lagi buka lapak...'; $('load').hidden = false; await new Promise(r => setTimeout(r, 40)); }
+  try { await pieces(m); M = m; store.set('map', id); envs = lib.env?.[id] ?? []; glowP.visible = !m.night; heroes.forEach(h => { h.torch.visible = !!M.night; }); swapping = false; $('load').hidden = true; menu(); document.querySelector(`input[name=map][value=${id}]`).focus({ preventScroll: true }); }
+  catch (e) { console.error(e); swapping = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Map gagal dimuat. Muat ulang halaman, lalu coba lagi.'; }
+}
+function menu() { st = 'menu'; music(false); reset(); tCam = 0; camP.set(0, 0, 0); S.look = null; mapUi(); show('menu'); camera(1); camP.copy(tmpV); $('play').focus({ preventScroll: true }); }
+function start() { if (swapping) return; initAudio(); hold(false); const from = st === 'menu'; if (!from) reset(); else { S.next = 46; } st = 'run'; tCam = 1.4; S.speed = 2; show(''); hudT = ''; drawHud(); music(true, M.night); say('Ambil yang ada di nota!', 'good'); document.activeElement?.blur?.(); if (!from) { camP.set(0, 5, 9); S.look = null; } }
 function pause() { if (st !== 'run') return; st = 'pause'; hold(true); show('paused'); $('resume').focus(); }
 function resume() { if (st !== 'pause') return; hold(false); st = 'run'; last = performance.now(); show(''); document.activeElement?.blur?.(); }
-function finish(arrived) { st = 'end'; S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.safe = 0; hero.root.visible = true; music(false); play('bedug'); say(arrived ? 'Sampai rumah sebelum maghrib!' : 'Maghrib tiba, waktunya berbuka', arrived ? 'good' : ''); }
+function finish(arrived) { st = 'end'; S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
 function result() {
-  const n = S.n, rk = rank(), sec = S.arrived ? Math.floor(S.time) : 0, rows = [['Sesuai pesanan', n.list, PTS.list], ['Di luar pesanan', n.off, PTS.off], ['Rebutan sisa 1', n.hot, PTS.hot], ['Bukan takjil', n.trap, PTS.trap], ['Nota lengkap', n.order, PTS.order], ['Kembalian (ribu)', n.change, PTS.change]]; if (RANK[rk - 1]) rows.push([`Juara ${rk} rebutan`, 1, RANK[rk - 1]]); if (S.arrived) rows.push(['Sampai rumah', 1, PTS.home], ['Sisa waktu (detik)', sec, PTS.sec]);
-  const tot = rows.reduce((a, r) => a + r[1] * r[2], 0), old = store.get('best', null), f = x => x.toLocaleString('id-ID'); if (old === null || tot > old) store.set('best', tot);
-  $('endtitle').textContent = S.arrived ? 'Alhamdulillah, sampai rumah' : 'Berbuka di jalan'; $('endsub').textContent = S.arrived ? `Masih ada ${mmss(sec)} sebelum adzan. Takjilnya langsung digelar di teras.` : `Adzan berkumandang ${Math.max(1, Math.ceil((GOAL - S.dist) / 10) * 10)} meter dari rumah. Batalkan puasa dulu, pulangnya jalan santai.`;
+  const n = S.n, rk = rank(), sec = S.arrived ? Math.floor(S.time) : 0, rows = [['Sesuai pesanan', n.list, PTS.list], ['Di luar pesanan', n.off, PTS.off], ['Rebutan sisa 1', n.hot, PTS.hot], [M.night ? 'Ga bisa dimakan' : 'Bukan takjil', n.trap, PTS.trap], ['Nota lengkap', n.order, PTS.order], ['Kembalian (ribu)', n.change, PTS.change]]; if (RANK[rk - 1]) rows.push([`Juara ${rk} rebutan`, 1, RANK[rk - 1]]); if (S.arrived) rows.push(['Sampai rumah', 1, PTS.home], ['Sisa waktu (detik)', sec, PTS.sec]);
+  const tot = rows.reduce((a, r) => a + r[1] * r[2], 0), old = store.get(M.best, null), f = x => x.toLocaleString('id-ID'); if (old === null || tot > old) store.set(M.best, tot);
+  $('endtitle').textContent = S.arrived ? M.endHome : M.endLate; $('endsub').textContent = S.arrived ? M.subHome(mmss(sec)) : M.subLate(Math.max(1, Math.ceil((GOAL - S.dist) / 10) * 10)); $('gosahur').hidden = !S.opened; $('change').hidden = !!S.opened;
   $('rows').replaceChildren(...rows.map(r => { const tr = document.createElement('tr'); [r[0], `${r[1]} x ${f(r[2])}`, f(r[1] * r[2] || 0)].forEach((t, i) => { const c = document.createElement(i ? 'td' : 'th'); if (!i) c.scope = 'row'; c.textContent = t; tr.append(c); }); return tr; })); $('total').textContent = f(tot);
-  $('board').replaceChildren(...[{ name: 'Lu', n: S.bag, me: 1 }, ...foes].sort((a, b) => b.n - a.n || (b.me ? 1 : -1)).map(q => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = q.name; b.textContent = q.n; if (q.me) li.className = 'me'; li.append(a, b); return li; })); $('record').textContent = old !== null && tot > old ? `Rekor baru. Sebelumnya ${f(old)}.` : old !== null ? `Skor terbaik: ${f(Math.max(old, tot))}` : 'Skor pertama tercatat di perangkat ini.'; show('end'); $('again').focus({ preventScroll: true });
+  $('board').replaceChildren(...[{ name: 'Lu', n: S.bag, me: 1 }, ...foes].sort((a, b) => b.n - a.n || (b.me ? 1 : -1)).map(q => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = q.name; b.textContent = q.n; if (q.me) li.className = 'me'; li.append(a, b); return li; })); $('record').textContent = old !== null && tot > old ? `Rekor baru. Sebelumnya ${f(old)}.` : old !== null ? `Skor terbaik: ${f(Math.max(old, tot))}` : 'Skor pertama tercatat di perangkat ini.'; if (S.opened) $('record').textContent += ' Map Sahur sekarang kebuka.'; show('end'); $(S.opened ? 'gosahur' : 'again').focus({ preventScroll: true });
 }
 const soundUi = () => { for (const b of document.querySelectorAll('.snd')) { b.setAttribute('aria-pressed', sound); b.textContent = sound ? 'Suara: nyala' : 'Suara: mati'; } setSound(sound); };
 for (const b of document.querySelectorAll('.snd')) b.onclick = () => { sound = !sound; store.set('sound', sound); soundUi(); };
+for (const b of document.querySelectorAll('input[name=map]')) b.onchange = () => pickMap(b.value);
 for (const b of document.querySelectorAll('input[name=who]')) b.onchange = () => pickHero(+b.value);
-$('play').onclick = start; $('again').onclick = start; $('change').onclick = menu; $('pausebtn').onclick = pause; $('resume').onclick = resume; $('restart').onclick = start; $('quit').onclick = () => { hold(false); menu(); };
+$('play').onclick = start; $('again').onclick = start; $('change').onclick = menu; $('gosahur').onclick = () => { menu(); pickMap('sahur'); }; $('pausebtn').onclick = pause; $('resume').onclick = resume; $('restart').onclick = start; $('quit').onclick = () => { hold(false); menu(); };
 $('gfx').value = mode; $('gfx').onchange = e => { mode = e.target.value; store.set('gfx', mode); Q = quality(); scale = 1; tuned(); setShadow(); resize(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', () => pause()); addEventListener('resize', resize);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('load').hidden = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Memori grafik habis. Muat ulang halaman, lalu pilih grafik Ringan.'; });
 
-if (location.hostname === 'localhost') window.G = { get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
-try { setShadow(); await build(); pickHero(who ? 1 : 0); soundUi(); menu(); scene.matrixWorldAutoUpdate = false; $("load").hidden = true; requestAnimationFrame(frame); }
+if (location.hostname === 'localhost') window.G = { pickMap, get M() { return M; }, get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
+try { setShadow(); if (M.night) { total = 0; total = work(M) + 14; } await build(); envs = lib.env?.[M.id] ?? []; heroes.forEach(h => { h.torch.visible = !!M.night; }); pickHero(who ? 1 : 0); soundUi(); menu(); scene.matrixWorldAutoUpdate = false; $("load").hidden = true; requestAnimationFrame(frame); }
 catch (e) { console.error(e); $('load').classList.add('err'); $('loadmsg').textContent = 'Game gagal dimuat. Periksa koneksi, lalu muat ulang halaman.'; }

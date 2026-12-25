@@ -70,6 +70,7 @@ export function mergeSides(a, b) {
 /* ---------- takjil ---------- */
 const lathe = (pts, n = 20) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n);
 const bowl = (k, col) => k.geo('gloss', lathe([[.001, 0], [.13, 0], [.14, .03], [.24, .12], [.29, .24], [.305, .25], [.29, .26], [.2, .1], [.001, .06]]), col, 0, -.18, 0);
+const plate = (k, col) => k.geo('gloss', lathe([[.001, 0], [.2, 0], [.3, .05], [.31, .06], [.2, .03], [.001, .02]], 24), col, 0, -.16, 0);
 const cup = (k, h = .5) => { k.geo('clear', lathe([[.001, 0], [.15, 0], [.215, h], [.225, h + .01], [.205, h], [.14, .02]]), 0xffffff, 0, -.27, 0); };
 const fillCup = (k, y0, y1, c) => { const r = y => lerp(.145, .205, y / .5); k.cyl('gloss', r(y1), r(y0), y1 - y0, 0, -.27 + y0, 0, c, { n: 18, sh: 1 }); };
 const straw = (k, c) => k.cyl('gloss', .016, .016, .55, .07, -.12, 0, c, { rz: -.22, n: 7 });
@@ -106,10 +107,20 @@ const G = {
   sandal(k) { for (const [x, r] of [[-.12, .15], [.13, -.12]]) k.at(x, 0, 0, r, () => { k.geo('plain', new THREE.CapsuleGeometry(.09, .3, 4, 14), 0x1f6fd0, 0, -.1, 0, { rx: PI / 2, s: [1, 1, .3] }); k.geo('plain', new THREE.CapsuleGeometry(.082, .3, 4, 14), 0xf4f4f0, 0, -.075, 0, { rx: PI / 2, s: [1, 1, .28] }); for (const s of [-1, 1]) k.cyl('gloss', .017, .017, .22, s * .045, -.09, -.06, 0x1f6fd0, { rx: .95, rz: s * .5, n: 7 }); }); },
   petasan(k) { for (let i = 0; i < 7; i++) { const a = i / 6 * 6.283, r = i === 6 ? 0 : .105; k.cyl('gloss', .05, .05, .36, Math.cos(a) * r, -.2, Math.sin(a) * r, 0xd01217, { n: 12 }); k.cyl('gloss', .052, .052, .05, Math.cos(a) * r, -.05, Math.sin(a) * r, 0xffcf33, { n: 12 }); } k.geo('plain', new THREE.TorusGeometry(.155, .014, 6, 20), 0x2a2a2a, 0, .02, 0, { rx: PI / 2 }); k.cyl('plain', .01, .01, .2, .03, .15, 0, 0xe9e0cc, { rz: -.4, n: 5 }); k.ball('glow', .035, .075, .345, 0, 0xffa030); },
   kaus(k) { for (const [x, r, c] of [[-.1, .2, 0xdedbd2], [.12, -.35, 0xcfcac0]]) k.at(x, 0, 0, r, () => { k.geo('fabric', new THREE.CapsuleGeometry(.075, .24, 4, 12), c, 0, .06, 0); k.geo('fabric', new THREE.CapsuleGeometry(.07, .16, 4, 12), c, 0, -.12, -.09, { rx: PI / 2 }); k.cyl('fabric', .082, .082, .05, 0, .16, 0, 0x26406e, { n: 14 }); k.ball('fabric', .06, 0, -.125, -.18, 0x6d6759); }); },
+  // sahur
+  nasi(k) { k.cyl('plain', .1, .3, .3, 0, -.2, 0, 0xb98a55, { n: 4, ry: .78, sh: 1 }); k.box('plain', .3, .05, .16, 0, .085, 0, 0xa67844, { ry: .78 }); for (const r of [0, PI / 2]) k.geo('plain', new THREE.TorusGeometry(.2, .012, 5, 4), 0xd2342a, 0, -.05, 0, { rx: PI / 2, ry: 0, rz: r }); },
+  telur(k) { plate(k, 0xf4f1ea); k.cyl('plain', .235, .25, .05, 0, -.1, 0, 0xf0bd3a, { n: 9 }); k.cyl('plain', .19, .22, .045, .03, -.05, .02, 0xe5a628, { n: 8 }); scatter(16, .19, 5, (x, z, R, i) => k.box('plain', .045, .012, .03, x, -.003, z, [0x3f8f35, 0xc7741a, 0xc22a1c][i % 3], { ry: R() * 3 })); },
+  tempe(k) { plate(k, 0x7fa7b8); scatter(20, .2, 8, (x, z, R, i) => k.box('plain', .1, .075, .07, x, -.12 + R() * .12 + (i > 13 ? .06 : 0), z, [0x8a4b1c, 0xa9682c, 0x6f3813][i % 3], { ry: R() * 3, rx: R() - .5 })); scatter(6, .16, 2, (x, z, R) => k.box('gloss', .1, .02, .025, x, .1, z, 0xd2281c, { ry: R() * 3 })); },
+  ayam(k) { plate(k, 0xf4f1ea); for (const [x, z, r] of [[-.08, .04, .5], [.1, -.05, -2.4]]) k.at(x, 0, z, r, () => { k.ball('plain', .13, -.03, -.03, 0, 0xb5651d, { s: [1.25, .85, .95], n: 11, m: 8 }); k.ball('plain', .075, .12, -.04, 0, 0xc77a2a, { s: [1.4, .8, .8] }); k.cyl('plain', .02, .024, .16, .24, -.11, 0, 0xf3ead6, { rz: PI / 2 - .1, n: 7 }); k.ball('plain', .034, .32, -.03, 0, 0xf3ead6); }); k.box('gloss', .2, .02, .12, .1, -.12, .17, 0x4c9a2a, { ry: .4 }); },
+  sop(k) { bowl(k, 0xf5efe2); k.cyl('gloss', .265, .2, .1, 0, -.02, 0, 0xe0b45a, { n: 22, sh: 1 }); scatter(9, .2, 3, (x, z, R) => k.cyl('gloss', .05, .05, .03, x, .075, z, 0xf0741e, { rx: R() - .5, n: 9 })); scatter(7, .19, 11, (x, z, R) => k.box('gloss', .09, .03, .05, x, .085, z, 0x4fa83c, { ry: R() * 3 })); scatter(4, .15, 6, (x, z, R) => k.box('gloss', .08, .06, .08, x, .07, z, 0xf2e3b4, { ry: R() * 3 })); },
+  teh(k) { k.cyl('gloss', .185, .15, .4, 0, -.24, 0, 0x9a3a06, { n: 20 }); k.cyl('chrome', .192, .19, .03, 0, .15, 0, 0xe6ecee, { n: 20 }); k.cyl('chrome', .16, .16, .03, 0, -.26, 0, 0xe6ecee, { n: 20 }); k.geo('chrome', new THREE.TorusGeometry(.1, .024, 7, 16, PI), 0xe6ecee, .17, -.03, 0, { rz: -PI / 2 }); k.cyl('chrome', .012, .012, .4, .05, .02, .02, 0xc9ccce, { rz: -.3, n: 6 }); },
+  air(k) { k.cyl('clear', .13, .13, .4, 0, -.27, 0, 0x9fd8ff, { n: 16 }); k.cyl('gloss', .115, .115, .33, 0, -.26, 0, 0x66b7e8, { n: 14 }); k.cyl('gloss', .134, .134, .13, 0, -.12, 0, 0x1f5fb0, { n: 16 }); k.cyl('clear', .055, .13, .1, 0, .13, 0, 0x9fd8ff, { n: 14 }); k.cyl('gloss', .06, .06, .07, 0, .22, 0, 0x1f5fb0, { n: 12 }); },
+  bantal(k) { k.ball('fabric', .3, 0, -.02, 0, 0xf4f4f0, { s: [1.15, .48, .82], n: 16, m: 10 }); for (let i = -2; i < 3; i++) k.ball('fabric', .3, i * .12, -.02, 0, 0x4a78b8, { s: [.07, .485 * Math.sqrt(1 - (i * .12 / .345) ** 2), .825 * Math.sqrt(1 - (i * .12 / .345) ** 2)], n: 12, m: 10 }); },
 };
 export const ITEMS = [
   { id: 'kolak', price: 8, name: 'Kolak pisang' }, { id: 'esbuah', price: 10, name: 'Es buah' }, { id: 'kurma', price: 12, name: 'Kurma' }, { id: 'gorengan', price: 5, name: 'Gorengan' }, { id: 'cendol', price: 8, name: 'Es cendol' }, { id: 'klepon', price: 6, name: 'Klepon' }, { id: 'kelapa', price: 15, name: 'Es kelapa' }, { id: 'lapis', price: 7, name: 'Kue lapis' },
-  { id: 'sandal', name: 'Sandal jepit', trap: 1 }, { id: 'petasan', name: 'Petasan', trap: 1 }, { id: 'kaus', name: 'Kaus kaki bekas', trap: 1 }];
+  { id: 'sandal', name: 'Sandal jepit', trap: 1 }, { id: 'petasan', name: 'Petasan', trap: 1 }, { id: 'kaus', name: 'Kaus kaki bekas', trap: 1 },
+  { id: 'nasi', price: 12, name: 'Nasi bungkus' }, { id: 'telur', price: 5, name: 'Telur dadar' }, { id: 'tempe', price: 4, name: 'Tempe orek' }, { id: 'ayam', price: 15, name: 'Ayam goreng' }, { id: 'sop', price: 8, name: 'Sayur sop' }, { id: 'teh', price: 4, name: 'Teh manis' }, { id: 'air', price: 3, name: 'Air mineral' }, { id: 'bantal', name: 'Bantal', trap: 1 }];
 export const buildItem = id => { const k = new Kit(); G[id](k); return k.build('gloss plain wood fabric'); };
 
 /* ---------- street furniture ---------- */
@@ -245,6 +256,22 @@ export function sideKampung(seed, D) {
   return k.build();
 }
 
+// Tent kitchens that open for sahur, in front of closed shophouses.
+function tenda(k, z, w, R, sg, col) {
+  const x0 = 5.2, x1 = 8.3; for (const x of [x0, x1]) for (const q of [-1, 1]) k.cyl('metal', .035, .035, x === x0 ? 2.45 : 2.9, x, 0, z + q * w / 2, 0x7c8486, { n: 6 });
+  k.box('fabric', 3.7, .05, w + .3, (x0 + x1) / 2 - .1, 2.62, z, col, { rz: .13 }); k.box('fabric', .04, 1.0, w, x1, 1.6, z, col); for (const q of [-1, 1]) k.box('fabric', 2.9, 1.0, .03, (x0 + x1) / 2, 1.5, z + q * w / 2, new THREE.Color(col).multiplyScalar(.8));
+  k.sign(sg, w - .3, 1.15, x0 - .06, 1.72, z, -PI / 2); k.sign(sg, 2.3, 1.0, (x0 + x1) / 2, 1.98, z + w / 2 + .03, 0); k.box('glow', .06, .06, w * .55, x0 + .5, 2.36, z, 0xe8f3ff); for (const q of [-1, 1]) k.ball('glow', .07, x0 - .02, 2.44, z + q * w * .42, 0xffc877);
+  k.box('wood', .75, .06, w - .8, x0 + .5, .74, z, 0x9a6b3c); for (const q of [-1, 1]) k.box('wood', .6, .74, .06, x0 + .5, 0, z + q * (w / 2 - .6), 0x7a5230); k.box('gloss', .3, .06, w - .9, x0 - .22, .42, z, 0xd2342a); for (const q of [-1, 0, 1]) k.box('plain', .06, .42, .06, x0 - .22, 0, z + q * (w / 2 - .6), 0x3a3a3c);
+  if (!LO) for (let i = 0; i < 7; i++) { const Z = z + (i - 3) * (w - 1.3) / 6; i & 1 ? k.cyl('gloss', .05, .04, .16, x0 + .55, .8, Z, [0xb5561a, 0xe8eef0][i >> 1 & 1], { n: 8 }) : k.cyl('gloss', .15, .1, .05, x0 + .5, .8, Z, 0xf4f1ea, { n: 10 }); }
+  k.box('metal', .7, .85, 1.5, x1 - .7, 0, z - w * .2, 0x9aa09f); k.cyl('chrome', .24, .2, .22, x1 - .7, .85, z - w * .2, 0xb9bdbf, { n: 12 }); k.person(x1 - 1.35, z - w * .2 + .3, -PI / 2 + .3, someone(R, 'front')); k.person(x0 - .3, z + (R() - .5) * w * .5, -PI / 2, { ...someone(R, 'front'), sit: 1 }, .1); if (R() < .6) k.person(x0 - .55, z + w * .4, 0, someone(R, 'down'));
+}
+export function sideWarung(seed, D) {
+  const k = new Kit(), R = rng(seed * 91 + 41); ground(k, 4.55, 5.2, 0xa9a196); curb(k, 4.5); const C = [0x2a5c9a, 0xd9731a, 0x1f7a5a, 0xb3281e], SG = [10, 14, 22, 13, 11, 12];
+  for (let i = 0; i < 4; i++) { const z = -5.2 - i * 10; tenda(k, z, 5.6 + R() * .8, R, SG[(seed * 2 + i) % 6], C[(seed + i) % 4]); bike(k, 5.5, z - 4.4, .35 + R() * .2, SHIRTS[R() * 8 | 0]); }
+  let z = 0; while (z > -CH + 2) { let w = 4 + R() * 1.8; if (CH + z - w < 3) w = CH + z; ruko(k, 9.4, z - w / 2, w, [6.6, 9.9][R() * 2 | 0], R); z -= w; }
+  return k.build();
+}
+
 /* ---------- things that span the road ---------- */
 function ketupat(k, x, y, z, s = 1) { k.cyl('plain', .008, .008, .4, x, y, z, 0x222222, { n: 3 }); for (const f of [1, -1]) for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { // woven coconut leaf
     const g = new THREE.PlaneGeometry(.068 * s, .068 * s), p = g.attributes.position; for (let q = 0; q < 4; q++) { const a = p.getX(q) + (i - 2) * .068 * s, b = p.getY(q) + (j - 2) * .068 * s, m = Math.max(Math.abs(a), Math.abs(b)) / (.17 * s); p.setXYZ(q, a, b, f * .1 * s * Math.sqrt(1 - m * .98)); } g.computeVertexNormals();
@@ -255,7 +282,10 @@ export function cross(kind) {
   if (kind === 'kampung') for (let i = 0; i < 4; i++) { const z = -5 - i * 10, y = 5.2; k.wire([-5, y, z], [5, y, z], .6); for (let j = 1; j < 22; j++) { const t = j / 22, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.17, 0, 0, .17, 0, 0, 0, -.42, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); k.geo('fabric', g, [0xd63a2a, 0xf6eedc, 0x1f7a5a, 0xf2b01e][j % 4], lerp(-5, 5, t), y - .6 * 4 * t * (1 - t), z, { ry: Math.sin(j) * .5 }); } if (i & 1) bulbs(z - 5, 4.8, 15, 4.9); }
   if (kind === 'jpo') { const z = -20; k.box('metal', 30, .35, 2.8, 0, 6.3, z, 0x59777c); for (const s of [-1, 1]) { k.box('metal', 30, .1, .1, 0, 7.7, z + s * 1.35, 0x3c5458); for (let i = 0; i < 25; i++) k.box('metal', .06, 1.2, .06, -14.4 + i * 1.2, 6.6, z + s * 1.35, 0x3c5458); } k.box('metal', 30.6, .12, 3.4, 0, 9, z, 0x8fa3a4, { rx: .03 }); for (let i = 0; i < 6; i++) k.box('metal', .12, 2.4, .12, -14 + i * 5.6, 6.6, z + 1.3, 0x3c5458); for (const s of [-1, 1]) k.box('plaster', .8, 6.3, 1.6, s * 13.4, 0, z, 0xb9b2a4); k.sign(27, 9, 2.0, 0, 5.8, z + 1.5, 0); for (let i = 0; i < 9; i++) k.box('glow', 1.2, .05, .12, -13 + i * 3.25, 8.88, z, 0xdfeef2); }
   if (kind === 'gate') { const z = -6; for (const s of [-1, 1]) { k.box('plaster', .9, 6.2, .9, s * 5.1, 0, z, 0x135c4a); k.box('plaster', 1.15, .3, 1.15, s * 5.1, 6.2, z, 0xf2c14e); k.geo('gloss', lathe([[.5, 0], [.62, .25], [.5, .7], [.15, 1.05], [.001, 1.3]], 18), 0xf2c14e, s * 5.1, 6.5, z); } k.box('plaster', 10.4, 1.9, .4, 0, 5.0, z, 0x135c4a); k.sign(24, 9.3, 1.75, 0, 5.95, z + .22, 0); for (let i = 0; i < 24; i++) k.ball('glow', .07, -5 + i * .435, 4.92, z + .25, 0xffc266); for (const x of [-3, -1.5, 0, 1.5, 3]) ketupat(k, x, 4.7, z, 1.2); for (let i = 1; i < 4; i++) bulbs(-8 - i * 8, 5, 19, 5.6); }
-  if (kind === 'gapura') { const z = -6; for (const s of [-1, 1]) { k.box('plaster', .8, 5, .8, s * 4.9, 0, z, 0xf3efe2); k.box('plaster', 1, .9, 1, s * 4.9, 0, z, 0xb3281e); k.box('plaster', 1.05, .25, 1.05, s * 4.9, 5, z, 0xb3281e); } k.box('plaster', 9.8, 1.5, .35, 0, 4.5, z, 0xf3efe2); k.sign(25, 7.6, 1.4, 0, 5.25, z + .2, 0); gable(k, 1.4, 10.4, .8, 0, 0, 0, 0xb4532f, .2); }
+  if (kind === 'gapura' || kind === 'gapuraM') { const z = -6; for (const s of [-1, 1]) { k.box('plaster', .8, 5, .8, s * 4.9, 0, z, 0xf3efe2); k.box('plaster', 1, .9, 1, s * 4.9, 0, z, 0xb3281e); k.box('plaster', 1.05, .25, 1.05, s * 4.9, 5, z, 0xb3281e); } k.box('plaster', 9.8, 1.5, .35, 0, 4.5, z, 0xf3efe2); k.sign(25, 7.6, 1.4, 0, 5.25, z + .2, 0); gable(k, 1.4, 10.4, .8, 0, 0, 0, 0xb4532f, .2); }
+  // lamp positions match the light pools in the night shader (gfx.js)
+  if (kind === 'malam' || kind === 'tenda' || kind === 'gapuraM') { lamp(k, 4.75, -14.5, 5.4, -1); lamp(k, -4.75, -34.5, 5.4, 1); }
+  if (kind === 'malam') bulbs(-25, 4.9, 13, 4.9); if (kind === 'tenda') for (const z of [-5, -25]) bulbs(z, 5.2, 17, 5.4);
   return k.build();
 }
 export function skyline() { // hazy city silhouette that travels with the player
@@ -276,14 +306,18 @@ export function homeEnd(R = rng(9), D = 1) { // closes the street at z = 0, faci
 /* ---------- obstacles: h = clear by jumping, slide = pass underneath, neither = change lane ---------- */
 export const OBST = {
   barrier: { h: .95, d: .5, zones: [0], make(k) { for (const s of [-1, 1]) { k.box('metal', .08, 1.05, .5, s * .85, 0, 0, 0xe9e6dc); k.ball('glow', .075, s * .85, 1.13, 0, 0xff7a1a); } for (let j = 0; j < 2; j++) for (let i = 0; i < 8; i++) k.box('gloss', .26, .24, .05, -.9 + i * .257, .32 + j * .4, .05, i & 1 ? 0x18191b : 0xffc414); } },
-  krat: { h: .95, d: .8, zones: [1], make(k) { for (let i = 0; i < 4; i++) { const x = -.5 + (i & 1) * .98, y = (i >> 1) * .45; k.box('wood', .94, .42, .72, x, y, 0, [0xc9975a, 0xb07c42][i & 1]); k.box('plain', .84, .02, .62, x, y + .41, 0, 0x3a2a1a); } scatter(26, .3, 3, (a, b, R, i) => k.ball('gloss', .1, (i & 1 ? .48 : -.5) + a, .92, b * .9, i & 1 ? 0xe8821a : 0x79b22f, { n: 9 })); } },
+  krat: { h: .95, d: .8, zones: [1, 3], make(k) { for (let i = 0; i < 4; i++) { const x = -.5 + (i & 1) * .98, y = (i >> 1) * .45; k.box('wood', .94, .42, .72, x, y, 0, [0xc9975a, 0xb07c42][i & 1]); k.box('plain', .84, .02, .62, x, y + .41, 0, 0x3a2a1a); } scatter(26, .3, 3, (a, b, R, i) => k.ball('gloss', .1, (i & 1 ? .48 : -.5) + a, .92, b * .9, i & 1 ? 0xe8821a : 0x79b22f, { n: 9 })); } },
   bangku: { h: .85, d: .6, zones: [2], make(k) { k.box('wood', 2, .09, .45, 0, .66, 0, 0xa8763f); for (const s of [-.85, .85]) for (const q of [-.16, .16]) k.box('wood', .08, .68, .08, s, 0, q, 0x7a532b); k.cyl('gloss', .2, .15, .3, -.5, .75, 0, 0xa8512f); k.box('plain', .5, .03, .34, .4, .75, 0, 0xf4efe0); } },
-  spanduk: { slide: 1, y: 1.12, d: .4, zones: [0, 1, 2], make(k) { for (const s of [-1, 1]) k.cyl('wood', .055, .07, 2.7, s * 1.12, 0, 0, 0xcbb27c, { n: 8 }); k.sign(27, 2.2, .95, 0, 1.78, .02, 0); k.sign(27, 2.2, .95, 0, 1.78, -.02, PI); for (let i = 0; i < 9; i++) k.box('gloss', .245, .15, .06, -.98 + i * .245, 1.13, 0, i & 1 ? 0x18191b : 0xffc414); for (const s of [-1, 1]) k.ball('glow', .08, s * 1.12, 2.76, 0, 0xff5a1a); } },
-  gerobak: { d: 1.2, top: 2.2, zones: [0, 1, 2], make(k) { gerobak(k, 0, 0, 0, 0x2f7d5b, 8); k.person(0, -1.2, PI, { peci: true, shirt: 0xd9a13b, arm: 'front' }); } },
-  angkot: { d: 2.3, top: 2, zones: [0, 1], make(k) { car(k, 0, 0, PI, 0x2b8cc4, 1); } },
-  motorP: { d: 1.1, top: 1.4, zones: [1, 2], make(k) { bike(k, -.45, 0, .2, 0x9c1f1f); bike(k, .45, .1, .1, 0x20405f); } },
-  ojek: { d: 1.1, top: 1.7, zones: [], move: 1, make(k) { bike(k, 0, 0, 0, 0x1f8a4c, 0x1f8a4c); k.box('glow', .02, .01, .01, 0, .9, .55, 0xffffff); } },
-  truk: { d: 8, plat: 1.75, zones: [0, 1], make(k) { // ramp, then a flat bed you can run on
+  spanduk: { slide: 1, map: 'sore', y: 1.12, d: .4, zones: [0, 1, 2], make(k, sg = 27) { for (const s of [-1, 1]) k.cyl('wood', .055, .07, 2.7, s * 1.12, 0, 0, 0xcbb27c, { n: 8 }); k.sign(sg, 2.2, .95, 0, 1.78, .02, 0); k.sign(sg, 2.2, .95, 0, 1.78, -.02, PI); for (let i = 0; i < 9; i++) k.box('gloss', .245, .15, .06, -.98 + i * .245, 1.13, 0, i & 1 ? 0x18191b : 0xffc414); for (const s of [-1, 1]) k.ball('glow', .08, s * 1.12, 2.76, 0, 0xff5a1a); } },
+  umbul: { slide: 1, map: 'sahur', y: 1.12, d: .4, zones: [2, 3], make(k) { OBST.spanduk.make(k, 25); } },
+  patrol: { d: 1.8, top: 1.9, zones: [], move: .15, call: 'tok', make(k) { // a column of youngsters waking the village with bamboo drums
+    [[-.3, 1.25, 0x7a2f4f], [.32, .1, 0x1f7a5a], [-.25, -1.1, 0x2a5c9a]].forEach(([x, z, c], i) => { k.person(x, z, PI, { peci: i !== 1, shirt: [0xf4f1e8, 0xd9a13b, 0xe9e2d0][i], pants: c, arm: 'front' }); k.cyl('wood', .075, .075, .5, x - .0, 1.02, z + .38, 0xc9a052, { rz: PI / 2, n: 10 }); k.box('plain', .3, .03, .03, x, 1.33, z + .45, 0x2a1c12); });
+    k.cyl('wood', .025, .03, 2.1, .62, .2, .2, 0x7d5a38, { n: 6 }); k.ball('glow', .13, .62, 2.38, .2, 0xff9a3a, { s: [1, 1.35, 1] }); k.cyl('wood', .025, .03, 2.0, -.68, .2, 1.1, 0x7d5a38, { n: 6 }); k.ball('glow', .12, -.68, 2.28, 1.1, 0xff9a3a, { s: [1, 1.35, 1] }); } },
+  gerobak: { d: 1.2, top: 2.2, zones: [0, 1, 2, 3], make(k) { gerobak(k, 0, 0, 0, 0x2f7d5b, 8); k.person(0, -1.2, PI, { peci: true, shirt: 0xd9a13b, arm: 'front' }); } },
+  angkot: { d: 2.3, top: 2, zones: [0, 1, 3], make(k) { car(k, 0, 0, PI, 0x2b8cc4, 1); } },
+  motorP: { d: 1.1, top: 1.4, zones: [1, 2, 3], make(k) { bike(k, -.45, 0, .2, 0x9c1f1f); bike(k, .45, .1, .1, 0x20405f); } },
+  ojek: { d: 1.1, top: 1.7, zones: [], move: .55, make(k) { bike(k, 0, 0, 0, 0x1f8a4c, 0x1f8a4c); k.box('glow', .02, .01, .01, 0, .9, .55, 0xffffff); } },
+  truk: { d: 8, plat: 1.75, zones: [0, 1, 3], make(k) { // ramp, then a flat bed you can run on
     k.box('wood', 1.7, .1, 5.05, 0, .82, 5.5, 0xb98b52, { rx: .345 }); for (let i = 0; i < 9; i++) k.box('wood', 1.7, .05, .1, 0, .14 + i * .19, 7.65 - i * .53, 0x7d5a38, { rx: .345 }); k.box('wood', 2.1, .16, 11, 0, 1.59, -2.4, 0xa8794a); k.box('metal', 2.12, .6, 11, 0, .98, -2.4, 0x2a6b9a); for (let i = 0; i < 11; i++) k.box('gloss', .19, .16, .04, -.95 + i * .19, 1.58, 3.12, i & 1 ? 0x18191b : 0xffc414);
     for (const s of [-1, 1]) for (const z of [1.6, .6, -4.6, -5.6]) k.cyl('plain', .48, .48, .3, s * .85, 0, z, 0x141416, { rz: PI / 2, n: 18 }); k.box('gloss', 2.1, 1.45, 1.9, 0, .4, -7.05, 0xd84a2b); k.box('glow', .2, .2, .05, -.8, 1.1, 3.13, 0xb0120a); k.box('glow', .2, .2, .05, .8, 1.1, 3.13, 0xb0120a); } },
 };
