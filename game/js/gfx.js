@@ -5,6 +5,13 @@ export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 
+// Lite path for slow phones: diffuse materials, no shadow map, no post chain. Tone mapping moves into the material shaders.
+export let LITE = false;
+export const setLite = () => {
+  LITE = true; U.uFogDen.value = .0082;
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\([^}]*\}/, `vec3 CustomToneMapping(vec3 c){c*=.72;c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.14);return mix(c,c*c*(3.-2.*c),.32);}`);
+};
+
 // Uniforms shared by every material, the sky and the final pass.
 export const U = {
   uSunDir: { value: new THREE.Vector3(.16, .22, -1).normalize() },
@@ -33,11 +40,12 @@ export function fbm(x, y, per, oct = 5, s = 0) {
   let f = 0, a = .5; for (let i = 0; i < oct; i++) { f += a * vnoise(x, y, per, s + i); x *= 2; y *= 2; per *= 2; a *= .5; } return f;
 }
 function canvasTex(cv, srgb, aniso = 8) {
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = LITE ? 2 : aniso;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 // fn(u,v) returns [r,g,b (0..1 sRGB), height, roughness]; yields map + normalMap + roughnessMap
 function texSet(n, strength, fn) {
+  if (LITE) n = Math.min(n, 512);
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); return [c, x, x.createImageData(n, n)]; };
   const [c1, x1, d1] = mk(), [c2, x2, d2] = mk(), [c3, x3, d3] = mk(), hh = new Float32Array(n * n);
   for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
@@ -45,6 +53,7 @@ function texSet(n, strength, fn) {
     d1.data[k] = o[0] * 255; d1.data[k + 1] = o[1] * 255; d1.data[k + 2] = o[2] * 255; d1.data[k + 3] = 255;
     d3.data[k] = 255; d3.data[k + 1] = o[4] * 255; d3.data[k + 2] = 0; d3.data[k + 3] = 255; hh[i] = o[3];
   }
+  if (LITE) { x1.putImageData(d1, 0, 0); return { map: canvasTex(c1, true) }; }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const k = (y * n + x) * 4, dx = (hh[y * n + (x + 1) % n] - hh[y * n + (x + n - 1) % n]) * strength, dy = (hh[((y + 1) % n) * n + x] - hh[((y + n - 1) % n) * n + x]) * strength;
     const l = 1 / Math.hypot(dx, dy, 1); d2.data[k] = (-dx * l * .5 + .5) * 255; d2.data[k + 1] = (dy * l * .5 + .5) * 255; d2.data[k + 2] = (l * .5 + .5) * 255; d2.data[k + 3] = 255;
@@ -67,7 +76,11 @@ export function patch(m, o = {}) {
     let pre = '';
     if (o.back) pre += `outgoingLight+=diffuseColor.rgb*uSunCol*${o.back.toFixed(3)};`;
     if (o.rim) pre += `{float r=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);outgoingLight+=uSunCol*r*${o.rim.toFixed(3)}*(diffuseColor.rgb+.12);}`;
-    if (o.road) {
+    if (o.road && LITE) {
+      f = f.replace('#include <map_fragment>', `#include <map_fragment>\nfloat pn=texture2D(uNoise,vWP.xz/19.).r*.62+.19,damp=smoothstep(.34,.56,pn),pud=smoothstep(.48,.58,pn)*${o.road.toFixed(2)};diffuseColor.rgb*=mix(1.,.5,max(damp*.7,pud));`)
+        .replace('uniform sampler2D uNoise', 'uniform vec3 uZenith,uHorizon;uniform sampler2D uNoise');
+      pre += `{vec3 d=normalize(vFW);d.y=abs(d.y);float fr=.03+.97*pow(1.-d.y,4.);outgoingLight=mix(outgoingLight,mix(uHorizon,uZenith,d.y)*.55+uSunCol*(.05*pow(max(dot(d,uSunDir),0.),24.)),fr*mix(.12+.2*damp,.8,pud));}`;
+    } else if (o.road) {
       f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float pn=texture2D(uNoise,vWP.xz/19.).r*.62+texture2D(uNoise,vWP.zx/6.3).g*.38;
         float pud=smoothstep(.50,.60,pn)*${o.road.toFixed(2)};float damp=smoothstep(.34,.56,pn);
@@ -85,6 +98,8 @@ export function patch(m, o = {}) {
   return m;
 }
 
+const surface = ({ roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }, p) => patch(LITE ? new THREE.MeshLambertMaterial({ vertexColors: true, ...o })
+  : new THREE.MeshStandardMaterial(Object.fromEntries(Object.entries({ vertexColors: true, roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }).filter(e => e[1] !== undefined))), p);
 export const MAT = {};
 export const TILE = { plaster: 3, roof: 1.6, metal: 1.4, wood: 1.1, fabric: .8, paving: 1.6, asphalt: 4, concrete: 3 };
 
@@ -95,7 +110,7 @@ export async function makeMaterials(step) {
   }
   const nt = new THREE.DataTexture(n, 512, 512); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.needsUpdate = true; U.uNoise.value = nt;
   await step();
-  const std = (o, p) => patch(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), p);
+  const std = surface;
 
   const asphalt = texSet(1024, 5, (u, v) => {
     const g = h2(u * 1024 | 0, v * 1024 | 0, 9), a = fbm(u * 128, v * 128, 128, 2, 4), b = fbm(u * 6, v * 6, 6, 3, 8);
@@ -200,14 +215,14 @@ export function makeSigns() {
     for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(${R() < .5 ? '30,20,10' : '255,255,255'},${R() * .07})`; x.fillRect(X + R() * W, Y, 2 + R() * 26, Hh); } x.restore();
   };
   S.forEach((s, i) => put(s, i % 4 * 512, (i >> 2) * 256, 512, 256)); WIDE.forEach((s, i) => put(s, i % 2 * 1024, 1536 + (i >> 1) * 256, 1024, 256));
-  const t = canvasTex(c, true); MAT.sign = patch(new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .12, roughness: .55, vertexColors: true, side: THREE.DoubleSide }), { back: .02 });
+  const t = canvasTex(c, true); MAT.sign = surface({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .12, roughness: .55, side: THREE.DoubleSide }, { back: .02 });
 }
 export const signUV = i => i < 24 ? [i % 4 / 4, 1 - ((i >> 2) + 1) / 8, .25, .125] : [(i - 24) % 2 / 2, 1 - (7 + (i - 24 >> 1)) / 8, .5, .125];
 
 /* ---------- sky ---------- */
 export function makeSky() {
   const m = new THREE.ShaderMaterial({
-    uniforms: U, side: THREE.BackSide, depthWrite: false, depthTest: true, toneMapped: false,
+    uniforms: U, side: THREE.BackSide, depthWrite: false, depthTest: true, toneMapped: LITE,
     vertexShader: 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
     fragmentShader: `varying vec3 d;uniform vec3 uZenith,uHorizon;uniform sampler2D uNoise;uniform float uTime;${FOG_GLSL}
     float cl(vec2 p){return texture2D(uNoise,p*.045).b*.62+texture2D(uNoise,p*.15+.3).r*.27+texture2D(uNoise,p*.5).g*.11;}
@@ -221,7 +236,9 @@ export function makeSky() {
       c=mix(c,cc,a*.92*smoothstep(.0,.14,y));
       float w=texture2D(uNoise,vec2(p.x*.02+p.y*.004,p.y*.11)).r;c+=(uHorizon*.35+uSunCol*.04)*smoothstep(.52,.75,w)*smoothstep(.12,.5,y)*.5;
       c+=uSunCol*18.*smoothstep(.99965,.99988,s);
-      c=mix(fogColor2(v),c,smoothstep(-.01,.16,v.y));gl_FragColor=vec4(c,1.);}`
+      c=mix(fogColor2(v),c,smoothstep(-.01,.16,v.y));gl_FragColor=vec4(c,1.);
+      ${LITE ? '#include <tonemapping_fragment>\n#include <colorspace_fragment>' : ''}
+    }`
   });
   const s = new THREE.Mesh(new THREE.SphereGeometry(500, 48, 32), m); s.frustumCulled = false; s.renderOrder = 10; return s;
 }
@@ -240,7 +257,7 @@ export function setTimeOfDay(t, L) {
   U.uHorizon.value.setRGB(...m(a.hor, b.hor), THREE.LinearSRGBColorSpace); U.uFogCol.value.setRGB(...m(a.fog, b.fog), THREE.LinearSRGBColorSpace);
   const night = smooth(.35, .95, t);
   if (L) {
-    L.sun.color.copy(U.uSunCol.value); L.hemi.intensity = lerp(a.hemi, b.hemi, k); L.hemi.color.copy(U.uZenith.value).lerp(U.uHorizon.value, .45).multiplyScalar(1.5); L.hemi.groundColor.copy(U.uHorizon.value).multiplyScalar(.32);
+    L.sun.color.copy(U.uSunCol.value); L.hemi.intensity = lerp(a.hemi, b.hemi, k) * (LITE ? 2.4 : 1); L.hemi.color.copy(U.uZenith.value).lerp(U.uHorizon.value, .45).multiplyScalar(1.5); L.hemi.groundColor.copy(U.uHorizon.value).multiplyScalar(.32);
     L.envI = lerp(a.env, b.env, k);
   }
   if (MAT.glow) {

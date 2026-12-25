@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAT, TILE, rng, signUV, lerp } from './gfx.js';
+import { LITE, MAT, TILE, rng, signUV, lerp } from './gfx.js';
 import { bystander } from './people.js';
 
 export const CH = 40; // chunk length in metres
@@ -28,8 +28,8 @@ export class Kit {
     const g = new THREE.BoxGeometry(w, h, d), t = o.tile ?? TILE[mat] ?? 1, [tu, tv] = Array.isArray(t) ? t : [t, t], u = g.attributes.uv, dim = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
     for (let i = 0; i < 24; i++) { const q = dim[i >> 2]; u.setXY(i, u.getX(i) * q[0] / tu, u.getY(i) * q[1] / tv); } return this.geo(mat, g, color, x, y + h / 2, z, o);
   }
-  cyl(mat, r1, r2, h, x, y, z, color, o = {}) { return this.geo(mat, new THREE.CylinderGeometry(r1, r2, h, LO ? Math.min(o.n ?? 6, r1 > .6 ? 12 : 5) : o.n ?? 12, 1, o.open ?? false), color, x, y + h / 2, z, o); }
-  ball(mat, r, x, y, z, color, o = {}) { return this.geo(mat, new THREE.SphereGeometry(r, LO ? 5 : o.n ?? 10, LO ? 3 : o.m ?? 7), color, x, y, z, o); }
+  cyl(mat, r1, r2, h, x, y, z, color, o = {}) { return this.geo(mat, new THREE.CylinderGeometry(r1, r2, h, LO ? Math.min(o.n ?? 6, r1 > .6 ? 12 : 5) : LITE ? Math.min(o.n ?? 8, r1 > .6 ? 14 : 8) : o.n ?? 12, 1, o.open ?? false), color, x, y + h / 2, z, o); }
+  ball(mat, r, x, y, z, color, o = {}) { return this.geo(mat, new THREE.SphereGeometry(r, LO ? 5 : LITE ? Math.min(o.n ?? 7, r > .3 ? 12 : 7) : o.n ?? 10, LO ? 3 : LITE ? Math.min(o.m ?? 5, r > .3 ? 8 : 5) : o.m ?? 7), color, x, y, z, o); }
   sign(i, w, h, x, y, z, ry = 0, color = 0xffffff) {
     const g = new THREE.PlaneGeometry(w, h), [a, b, c, d] = signUV(i), u = g.attributes.uv; for (let k = 0; k < 4; k++) u.setXY(k, a + u.getX(k) * c, b + u.getY(k) * d); return this.geo('sign', g, color, x, y, z, { ry, sh: 1 });
   }
@@ -38,7 +38,7 @@ export class Kit {
     const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new V(lerp(a[0], b[0], t), lerp(a[1], b[1], t) - sag * 4 * t * (1 - t), lerp(a[2], b[2], t))); }
     return this.geo('plain', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 3), color);
   }
-  person(x, z, ry, o, y = 0) { return this.geo('plain', bystander(LO ? { ...o, c: .1 } : { c: FOLK_C, ...o }), 0xffffff, x, y, z, { ry, sh: 1 }); }
+  person(x, z, ry, o, y = 0) { return this.geo('plain', bystander(LO ? { ...o, c: LITE ? .15 : .1 } : { c: FOLK_C, ...o }), 0xffffff, x, y, z, { ry, sh: 1 }); }
   build(noShadow = '') {
     const G = new THREE.Group();
     for (const k in this.p) {

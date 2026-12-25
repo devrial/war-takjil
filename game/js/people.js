@@ -1,6 +1,6 @@
 // People are modelled as distance fields, meshed with surface nets, then skinned to a small rig.
 import * as THREE from 'three';
-import { MAT, vnoise, lerp, clamp } from './gfx.js';
+import { LITE, MAT, vnoise, lerp, clamp } from './gfx.js';
 
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
 const cap = (x, y, z, a, b, ra, rb) => {
@@ -104,7 +104,7 @@ export function makeRunner(o) {
   if (typeof o !== 'object') o = { w: o };
   const pos = [], nor = [], col = [], si = [], sw = [], idx = [], c = new THREE.Color();
   for (const q of parts(o)) {
-    const m = nets(q.f, q.mn, q.mx, q.c), base = pos.length / 3;
+    const m = nets(q.f, q.mn, q.mx, q.c * (LITE ? 1.7 : 1)), base = pos.length / 3;
     for (let i = 0; i < m.pos.length; i += 3) {
       const p = [m.pos[i], m.pos[i + 1], m.pos[i + 2]]; pos.push(...p); nor.push(m.nor[i], m.nor[i + 1], m.nor[i + 2]);
       c.set(typeof q.col === 'function' ? q.col(...p) : q.col); col.push(c.r, c.g, c.b);

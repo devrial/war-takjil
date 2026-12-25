@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSigns, makeSky, setTimeOfDay, Post, Mirror } from './gfx.js';
+import { LITE, setLite, U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSigns, makeSky, setTimeOfDay, Post, Mirror } from './gfx.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose } from './people.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, buildRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
@@ -19,24 +19,28 @@ const QUAL = {
   ringan: { max: 1.25, shadow: 1024, refl: 0, msaa: 2, ahead: 4, dens: .5, rays: false, blur: 0 },
 };
 let mode = store.get('gfx', 'auto'), Q, scale = 1, renderer;
-const weak = () => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return /intel|swiftshader|basic render|radeon\(tm\) graphics/i.test(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); };
+const gpu = (() => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return ''; const e = g.getExtension('WEBGL_debug_renderer_info'), n = g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER); g.getExtension('WEBGL_lose_context')?.loseContext(); return String(n); })();
+const weak = () => /intel|swiftshader|basic render|radeon\(tm\) graphics/i.test(gpu);
+// Budget phones (Snapdragon 6xx, older Helio) use the lite path in every graphics mode; the mode then only picks the resolution.
+if (touch && (mode === 'ringan' || (navigator.deviceMemory ?? 8) <= 4 || /adreno\D*([3-5]\d\d|6[01]\d)\b|mali-(t|g[357][0-2]\b)|powervr/i.test(gpu))) setLite();
+const PHONE = { max: 2, shadow: 512, refl: 0, msaa: 0, ahead: 3, dens: .5, rays: false, blur: 0 }, PIXELS = { tinggi: .8e6, sedang: .55e6 };
 // Built-in GPUs cannot fill a full screen at 60 fps: same effects, fewer pixels, edges smoothed in the final pass instead of MSAA.
 const LEAN = { msaa: 0, shadow: 1024, dens: .7, ahead: 5 }, BUDGET = 0.85e6;
-const quality = () => { const k = mode === 'auto' ? (touch ? 'ringan' : weak() ? 'sedang' : 'tinggi') : mode, q = QUAL[k] ?? QUAL.sedang; return weak() && !touch ? { ...q, ...LEAN, dens: Math.min(q.dens, LEAN.dens), ahead: Math.min(q.ahead, LEAN.ahead) } : q; };
-try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: false, powerPreference: 'high-performance', stencil: false }); }
+const quality = () => { if (LITE) return PHONE; const k = mode === 'auto' ? (touch ? 'ringan' : weak() ? 'sedang' : 'tinggi') : mode, q = QUAL[k] ?? QUAL.sedang; return weak() && !touch ? { ...q, ...LEAN, dens: Math.min(q.dens, LEAN.dens), ahead: Math.min(q.ahead, LEAN.ahead) } : q; };
+try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: LITE, powerPreference: 'high-performance', stencil: false }); }
 catch { $('load').classList.add('err'); $('loadmsg').textContent = 'Browser ini tidak bisa menjalankan grafik 3D (WebGL 2). Coba aktifkan akselerasi hardware atau pakai browser lain.'; throw new Error('WebGL tidak tersedia'); }
-Q = quality(); renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
+Q = quality(); renderer.toneMapping = LITE ? THREE.CustomToneMapping : THREE.NoToneMapping; renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .1, 620); cam.layers.enable(1); cam.layers.enable(2);
 // layers: 0 shared, 1 main view only, 2 street seen by the main view, 3 low-detail street for shadows and reflections
 const shCam = new THREE.PerspectiveCamera(1, 1, .01, .02), shRT = new THREE.WebGLRenderTarget(2, 2); shCam.layers.enable(3); shCam.position.y = -500;
 const post = new Post(renderer), mirror = new Mirror(renderer); mirror.c.layers.enable(3);
 const sun = new THREE.DirectionalLight(0xffffff, 1), hemi = new THREE.HemisphereLight(0xffffff, 0x886644, 1), fill = new THREE.DirectionalLight(0xbcd0ff, .5), glowP = new THREE.PointLight(0xffb060, 0, 16, 1.6), L = { sun, hemi, envI: 1 };
 sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 44, bottom: -34, near: 1, far: 330 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035;
-scene.add(sun, sun.target, hemi, fill, fill.target, glowP); fill.position.set(-.4, .8, 1);
+scene.add(sun, sun.target, hemi); if (!LITE) scene.add(fill, fill.target, glowP); fill.position.set(-.4, .8, 1);
 
 function resize() {
-  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, Q.max), r = d * scale * (weak() && !touch ? Math.min(1, Math.sqrt(BUDGET / (w * h * d * d))) : 1); renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * r | 0), Math.max(2, h * r | 0), false);
-  const s = renderer.getSize(new THREE.Vector2()); post.size(s.x, s.y, Q.msaa); if (Q.refl) mirror.size(s.x * Q.refl, s.y * Q.refl); cam.aspect = w / h; cam.updateProjectionMatrix();
+  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, Q.max), r = d * scale * (LITE ? Math.min(1, Math.sqrt((PIXELS[mode] ?? .4e6) / (w * h * d * d))) : weak() && !touch ? Math.min(1, Math.sqrt(BUDGET / (w * h * d * d))) : 1); renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * r | 0), Math.max(2, h * r | 0), false);
+  const s = renderer.getSize(new THREE.Vector2()); if (!LITE) post.size(s.x, s.y, Q.msaa); if (Q.refl) mirror.size(s.x * Q.refl, s.y * Q.refl); cam.aspect = w / h; cam.updateProjectionMatrix();
 }
 
 /* ---------- prebuilt pieces ---------- */
@@ -47,14 +51,14 @@ const tick = () => { $('bar').style.width = Math.min(100, ++done / total * 100) 
 async function build() {
   await tick(); await makeMaterials(tick); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await tick();
   sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
-  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), gd = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: 0x3a3028 })); gd.rotation.x = -Math.PI / 2; gd.position.y = -14; const s2 = makeSky(); es.add(s2, gd);
-  for (let i = 0; i < 6; i++) { setTimeOfDay(i / 5); envs.push(pm.fromScene(es, .02, .1, 1000).texture); } await tick();
+  if (!LITE) { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), gd = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: 0x3a3028 })); gd.rotation.x = -Math.PI / 2; gd.position.y = -14; const s2 = makeSky(); es.add(s2, gd);
+  for (let i = 0; i < 6; i++) { setTimeOfDay(i / 5); envs.push(pm.fromScene(es, .02, .1, 1000).texture); } } await tick();
   for (const w of [0, 1]) { heroes.push(makeRunner(w)); await tick(); }
   foes = buildRivals(); foes.forEach(f => scene.add(f.root)); await tick();
-  const F = [sideOffice, sidePasar, sideKampung], n = Q.dens < 1 ? 4 : 6; setFolk(Q.dens < 1 ? .064 : .042); for (let z = 0; z < 3; z++) for (let i = 0; i < n; i++) { lib.side[z].push(F[z](i, Q.dens)); lib.low[z].push(lowDetail(() => F[z](i, .3))); await tick(); }
+  const F = [sideOffice, sidePasar, sideKampung], n = Q.dens < 1 ? 4 : 6; setFolk(LITE ? .1 : Q.dens < 1 ? .064 : .042); for (let z = 0; z < 3; z++) for (let i = 0; i < n; i++) { lib.side[z].push(F[z](i, Q.dens)); lib.low[z].push(lowDetail(() => F[z](i, .3))); await tick(); }
   for (let i = -1; i < CHUNKS; i++) if (!lib.pair[pairOf(i).join()]) { const [z, a, b] = pairOf(i); lib.pair[[z, a, b].join()] = [mergeSides(lib.side[z][a], lib.side[z][b]), mergeSides(lib.low[z][a], lib.low[z][b])]; await tick(); }
   for (const c of ['pasar', 'kampung', 'jpo', 'gate', 'gapura']) lib.cross[c] = cross(c); await tick();
-  for (const o in OBST) lib.obst[o] = buildObst(o); lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
+  for (const o in OBST) { const g = lib.obst[o] = buildObst(o); if (LITE) { const b = new THREE.Box3().setFromObject(g), z = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), m = blob(z.x * 1.25, z.z * 1.15 + 1.1); m.position.x = c.x; m.position.z = c.z + .45; g.add(m); } } lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
   for (const i of ITEMS) lib.item[i.id] = buildItem(i.id); icons(); await tick();
   const road = (m, w) => { const g = new THREE.PlaneGeometry(w, CH, 1, 1), u = g.attributes.uv, t = m === MAT.road ? 4 : 1.6; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * w / t, u.getY(i) * CH / t); g.rotateX(-Math.PI / 2); g.translate(0, 0, -CH / 2); return [g, m]; };
   lib.road = [road(MAT.road, 17.8), road(MAT.road, 9), road(MAT.roadK, 8.8)];
@@ -63,11 +67,11 @@ async function build() {
   await document.fonts.ready;
   // upload everything once so no piece stutters on first sight
   resize(); const all = new THREE.Group(); [...Object.values(lib.pair).flat(), ...Object.values(lib.cross), ...Object.values(lib.obst), ...Object.values(lib.item)].forEach((p, i) => { const c = p.clone(); c.position.set(0, 0, -5 - i); all.add(c); }); all.add(tag('GRATIS', '#0c4a3c', '#ffffff'), tag('AWAS!', '#b3201b', '#ffffff'), new THREE.Mesh(halo[0], halo[1]), new THREE.Mesh(halo[2], halo[3])); all.traverse(o => { o.frustumCulled = false; });
-  for (const r of lib.road) { const m = new THREE.Mesh(...r); m.layers.set(1); m.receiveShadow = true; m.frustumCulled = false; all.add(m); } scene.add(all, home); setTimeOfDay(0, L); scene.environment = envs[0]; renderer.shadowMap.needsUpdate = true; if (Q.refl) mirror.render(scene, cam); U.uReflOn.value = Q.refl ? 1 : 0; post.render(scene, cam, {}); scene.remove(all); await tick();
+  for (const r of lib.road) { const m = new THREE.Mesh(...r); m.layers.set(1); m.receiveShadow = true; m.frustumCulled = false; all.add(m); } scene.add(all, home); setTimeOfDay(0, L); scene.environment = envs[0] ?? null; renderer.shadowMap.needsUpdate = true; if (Q.refl) mirror.render(scene, cam); U.uReflOn.value = Q.refl ? 1 : 0; if (LITE) { renderer.setRenderTarget(null); renderer.render(scene, cam); } else post.render(scene, cam, {}); scene.remove(all); await tick();
 }
 
 function icons() { // the HUD pictures are renders of the real models
-  const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, 1, .1, 10), N = 144, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4, type: THREE.HalfFloatType }); c.position.set(.55, 1.05, 1.75); c.lookAt(0, 0, 0); s.environment = envs[1]; s.environmentIntensity = 1.1;
+  const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, 1, .1, 10), N = 144, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4, type: THREE.HalfFloatType }); c.position.set(.55, 1.05, 1.75); c.lookAt(0, 0, 0); s.environment = envs[1] ?? null; s.environmentIntensity = 1.1;
   const d = new THREE.DirectionalLight(0xfff1d8, 3.2); d.position.set(-1, 2, 1.5); s.add(d, new THREE.HemisphereLight(0xffffff, 0xccaa88, 1.3)); const den = U.uFogDen.value, sc = U.uSunCol.value.clone(); U.uFogDen.value = 0; U.uSunCol.value.setRGB(.6, .5, .4);
   const px = new Uint16Array(N * N * 4), cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N), h = THREE.DataUtils.fromHalfFloat;
   for (const i of ITEMS) {
@@ -86,7 +90,7 @@ function chunk(i) {
   full.traverse(o => { o.layers.set(2); o.castShadow = false; }); low.traverse(o => o.layers.set(3)); g.userData = { full, low, far: null }; const m = new THREE.Mesh(...lib.road[z]); m.layers.set(1); m.receiveShadow = true; g.add(full, low, m); if (z < 2) g.add(lib.marks.clone());
   const c = i === ZONE[1] ? 'gate' : i === ZONE[2] ? 'gapura' : z === 1 ? 'pasar' : z === 2 ? 'kampung' : i % 4 === 2 ? 'jpo' : null; if (c) g.add(lib.cross[c].clone()); g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
 }
-function stream(dist) { const a = Math.floor(dist / CH), lo = a - 1, hi = Math.min(CHUNKS - 1, a + Q.ahead); for (const [i, g] of chunks) if (i < lo || i > hi) { scene.remove(g); chunks.delete(i); } for (let i = lo; i <= hi; i++) if (!chunks.has(i)) chunk(i); for (const [i, g] of chunks) { const u = g.userData, far = i > a + (Q.dens < 1 ? 1 : 2); if (far !== u.far) { u.far = far; u.full.visible = !far; u.low.traverse(o => { far ? o.layers.enable(2) : o.layers.disable(2); if (o.isMesh) { o.userData.cs ??= o.castShadow; o.castShadow = o.userData.cs && (!far || !!o.material.emissiveMap); } }); } } home.visible = dist > GOAL - Q.ahead * CH - 20; }
+function stream(dist) { const a = Math.floor(dist / CH), lo = a - 1, hi = Math.min(CHUNKS - 1, a + Q.ahead); for (const [i, g] of chunks) if (i < lo || i > hi) { scene.remove(g); chunks.delete(i); } for (let i = lo; i <= hi; i++) if (!chunks.has(i)) chunk(i); for (const [i, g] of chunks) { const u = g.userData, far = i > a + (LITE ? 0 : Q.dens < 1 ? 1 : 2); if (far !== u.far) { u.far = far; u.full.visible = !far; u.low.traverse(o => { far ? o.layers.enable(2) : o.layers.disable(2); if (o.isMesh) { o.userData.cs ??= o.castShadow; o.castShadow = o.userData.cs && (!far || !!o.material.emissiveMap); } }); } } home.visible = dist > GOAL - Q.ahead * CH - 20; }
 
 /* ---------- game state ---------- */
 const ORDERS = ['Pesanan Ibu', 'Titipan tetangga', 'Buat anak masjid', 'Pesanan Bapak', 'Tambahan Ibu'];
@@ -163,7 +167,7 @@ function drawOrder(fresh) {
 const drawScore = () => { $('score').textContent = score().toLocaleString('id-ID'); $('rank').textContent = `Juara ${rank()} dari 5`; };
 let sayT; function say(t, cls = '') { const e = $('say'); e.textContent = t; e.className = 'on ' + cls; clearTimeout(sayT); sayT = setTimeout(() => e.className = '', 1300); }
 const mmss = t => { t = Math.max(0, Math.ceil(t)); return `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`; };
-let hudT = ''; function drawHud() { const t = mmss(S.time); if (t !== hudT) { hudT = t; $('time').textContent = t; $('clock').classList.toggle('low', S.time < 20); if (S.time < 10.5 && S.time > .5 && st === 'run') play('tick'); } $('here').style.left = clamp(S.dist / GOAL) * 100 + '%'; }
+let hudT = '', hereP = ''; function drawHud() { const t = mmss(S.time); if (t !== hudT) { hudT = t; $('time').textContent = t; $('clock').classList.toggle('low', S.time < 20); if (S.time < 10.5 && S.time > .5 && st === 'run') play('tick'); } const p = (clamp(S.dist / GOAL) * 100).toFixed(1); if (p !== hereP) $('here').style.left = (hereP = p) + '%'; }
 
 /* ---------- collisions ---------- */
 function take(o) {
@@ -266,16 +270,27 @@ function camera(dt) {
   cam.position.copy(camP); cam.position.x += (Math.random() - .5) * sh; cam.position.y += (Math.random() - .5) * sh; cam.up.set(calm ? 0 : -s.roll * .11, 1, 0); cam.lookAt(s.look); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
 }
 function world(dt) {
-  const s = S, t = st === 'menu' ? .06 : clamp(1 - s.time / LIMIT); night = setTimeOfDay(t, L); const e = envs[Math.round(t * 5)]; if (scene.environment !== e) scene.environment = e; scene.environmentIntensity = L.envI * .85;
+  const s = S, t = st === 'menu' ? .06 : clamp(1 - s.time / LIMIT); night = setTimeOfDay(t, L); const e = envs[Math.round(t * 5)] ?? null; if (scene.environment !== e) scene.environment = e; scene.environmentIntensity = L.envI * .85;
   const d = tmpV.copy(U.uSunDir.value); d.y = Math.max(d.y, .1); d.normalize(); const gx = Math.round(s.x * .3 * 8) / 8, gz = Math.round((-s.dist - 24) * 2) / 2; sun.target.position.set(gx, 0, gz); sun.position.copy(sun.target.position).addScaledVector(d, 190); sun.target.updateMatrixWorld(); fill.intensity = lerp(.55, .28, night);
   sky.position.copy(cam.position); line.position.set(0, 0, -s.dist); glowP.position.set(s.x * .4, 4, -s.dist - 2); glowP.intensity = night * 26 * (s.dist < ZONE[1] * CH ? .5 : 1);
   for (const o of items) { const on = o.hot || !!wanted(o.id); o.a.visible = o.b.visible = on; o.g.rotation.y = clock * 1.9 + o.ph; o.b.rotation.y = -o.g.rotation.y; o.b.position.set(0, 0, 0); o.g.position.y = o.y + Math.sin(clock * 3 + o.ph) * .07; if (o.t) { o.t.position.set(o.lane * LANE, o.y + (o.hot ? 1.35 : .82), -o.z); o.t.visible = o.z - s.dist < 48; } }
   for (let i = debris.length - 1; i >= 0; i--) { const q = debris[i]; q.t -= dt; q.v.y -= 20 * dt; q.g.position.addScaledVector(q.v, dt); if (q.g.position.y < .1) { q.g.position.y = .1; q.v.y *= -.4; q.v.multiplyScalar(.8); } q.g.rotation.x += q.w.x * dt; q.g.rotation.y += q.w.y * dt; q.g.rotation.z += q.w.z * dt; if (q.t < 0) { scene.remove(q.g); debris.splice(i, 1); } }
+  if (LITE) blobs(s);
   if (clock > sparkEnd) pm.visible = false; s.hitFx = Math.max(0, s.hitFx - dt * 1.6);
+}
+// Soft contact shadows stand in for the shadow map on the lite path. The sun is ahead, so they stretch towards the camera.
+let spots; function blob(w, d) {
+  spots ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(.55, 'rgba(0,0,0,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return [new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }), []]; })();
+  const m = new THREE.Mesh(spots[0], spots[1]); m.scale.set(w, 1, d); m.position.y = .03; m.renderOrder = 1; return m;
+}
+function blobs(s) {
+  if (!spots?.[2].length) { blob(1, 1); for (let i = 0; i <= foes.length; i++) { const m = blob(1, 2.1); scene.add(m); spots[2].push(m); } }
+  spots[2].forEach((m, i) => { const f = foes[i - 1], k = 1 - clamp((f ? f.y : s.y) * .35, 0, .6); m.visible = f ? f.root.visible : true; m.position.set(f ? f.x : s.x, .03, -(f ? f.d : s.dist) + .62); m.scale.set(k, 1, 2.1 * k); });
 }
 function draw() {
   scene.updateMatrixWorld(); // once per frame, not once per pass
-  renderer.info.reset(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shRT); renderer.render(scene, shCam); U.uReflOn.value = Q.refl ? 1 : 0; if (Q.refl) mirror.render(scene, cam);
+  renderer.info.reset(); if (LITE) { renderer.setRenderTarget(null); renderer.render(scene, cam); return; }
+  renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shRT); renderer.render(scene, shCam); U.uReflOn.value = Q.refl ? 1 : 0; if (Q.refl) mirror.render(scene, cam);
   const sp = st === 'run' ? clamp((S.speed - 7) / 11) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp * .115, rays: Q.rays, dusk: night, hit: S.hitFx });
 }
 
@@ -284,8 +299,16 @@ let marks; function alerts() { marks ??= foes.map(() => { const t = tag('AWAS!',
 /* ---------- adaptive resolution ---------- */
 // Runs in every graphics mode. A step that does not make frames shorter is undone for a while, so a slow display or CPU never costs sharpness.
 // Resizing costs one long frame, so it waits for a clear trend and is skipped when the CPU, not the GPU, is the limit.
-let fr = [], tried = null, rest = 0, busy = 0; const tuned = () => { fr = []; tried = null; rest = busy = 0; };
+let fr = [], tried = null, rest = 0, busy = 0, half = false, odd = false; const tuned = () => { half = false; fr = []; tried = null; rest = busy = 0; };
+// Phones: drop pixels first. If 60 is still out of reach, hold a steady half rate, which looks smoother than a rate that jumps around.
+function adaptPhone(ms) {
+  if (document.hidden || ms > 900 || performance.now() < rest) return; fr.push(ms); if (fr.length < 45) return;
+  const a = fr.sort((x, y) => x - y).slice(0, 41).reduce((x, y) => x + y) / 41; fr = [];
+  if (half) { if (a > 40) { half = false; rest = performance.now() + 25000; } return; } if (a < 18.6) return;
+  if (scale > .76) { scale = Math.max(.75, scale * .86); resize(); } else if (Q.ahead > 2) Q = { ...Q, ahead: 2 }; else if (a < 32) half = true;
+}
 function adapt(ms, cpu) {
+  if (LITE) return adaptPhone(ms);
   if (document.hidden || ms > 900 || performance.now() < rest) return; busy += cpu; fr.push(ms); if (fr.length < 90) return;
   const a = fr.sort((x, y) => x - y).slice(0, 82).reduce((x, y) => x + y) / 82, c = busy / 90; fr = []; busy = 0;
   if (tried && a > tried.a * .97) { Q = tried.Q; scale = tried.scale; tried = null; rest = performance.now() + 25000; setShadow(); resize(); return; }
@@ -296,7 +319,7 @@ function adapt(ms, cpu) {
 const setShadow = () => { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; };
 
 let last = 0; function frame(now) {
-  requestAnimationFrame(frame); const raw = now - last, dt = Math.min(.05, raw / 1000 || .016); last = now; if (st === 'pause') return; const t = performance.now(); step(dt); draw(); adapt(raw, performance.now() - t);
+  requestAnimationFrame(frame); if (half && (odd = !odd)) return; const raw = now - last, dt = Math.min(.05, raw / 1000 || .016); last = now; if (st === 'pause') return; const t = performance.now(); step(dt); draw(); adapt(raw, performance.now() - t);
 }
 function step(dt) {
   clock += dt; U.uTime.value = clock; if (st === 'run') { run(dt); drawHud(); }
