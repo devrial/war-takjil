@@ -3,7 +3,7 @@ import { LITE, setLite, U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSig
 import { loadHuman, poseHuman } from './human.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose } from './people.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
-import { CAST, buildRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
+import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
 import { initAudio, setSound, hold, play, music } from './audio.js';
 
 const $ = id => document.getElementById(id), LANE = 2.5, CHUNKS = 43, GOAL = CHUNKS * CH, ZONE = [0, 13, 28], LIMIT = 150, HIT_COST = 6;
@@ -68,16 +68,17 @@ const tick = () => { $('bar').style.width = Math.min(100, ++done / total * 100) 
 
 // Only the chosen character is downloaded. If its files cannot be reached, the built-in figure takes over.
 async function getHero(i) {
-  if (heroes[i]) return heroes[i]; let h; try { h = await loadHuman(i); h.pose = newPose(); } catch (e) { console.warn('Karakter detail gagal dimuat', e); h = makeRunner(i); }
+  if (heroes[i]) return heroes[i]; let h; try { h = await loadHuman(i ? 'mbak' : 'mas'); } catch (e) { console.warn('Karakter detail gagal dimuat', e); h = makeRunner(i); }
   const t = h.torch = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(.028, .02, .17, 10), new THREE.MeshBasicMaterial({ color: 0x15171a })), l = new THREE.Mesh(new THREE.CircleGeometry(.025, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5.4, 4.2) })); c.rotation.x = -Math.PI / 2; l.position.z = -.087; l.rotation.y = Math.PI; t.add(c, l); t.position.set(0, -.08, -.03); t.rotation.x = -.9; t.visible = !!M.night; h.bones.haR.add(t);
   return heroes[i] ??= h;
 }
 async function build() {
-  await tick(); await makeMaterials(tick); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await tick();
+  let go; const cast = loadRivals(new Promise(r => { go = r; })); // downloads while the street is being built
+  await tick(); await makeMaterials(tick); go(); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await tick();
   sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
   await tick();
   await getHero(who ? 1 : 0); await tick();
-  foes = buildRivals(); foes.forEach(f => scene.add(f.root)); await tick();
+  foes = await cast; foes.forEach(f => scene.add(f.root)); await tick();
   lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
   const road = (m, w) => { const g = new THREE.PlaneGeometry(w, CH, 1, 1), u = g.attributes.uv, t = m === MAT.road ? 4 : 1.6; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * w / t, u.getY(i) * CH / t); g.rotateX(-Math.PI / 2); g.translate(0, 0, -CH / 2); return [g, m]; };
   lib.road = [road(MAT.road, 17.8), road(MAT.road, 9), road(MAT.roadK, 8.8)]; lib.road.push(lib.road[1]);

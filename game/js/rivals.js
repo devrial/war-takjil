@@ -1,16 +1,20 @@
 // The other shoppers: they run the same street, race for the same food and shove back.
 import * as THREE from 'three';
 import { clamp, lerp } from './gfx.js';
+import { loadHuman, poseHuman } from './human.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose } from './people.js';
 import { OBST, platH } from './props.js';
 
 export const CAST = [
-  { name: 'Pak Sarung', bold: .5, spec: { q: 1.55, shirt: 0xf3efe4, shirt2: 0xe2dccb, pants: 0x2b2d33, sarong: 0x7a2f4f, sarong2: 0xd9b25a, peci: 1, bag: 0, shoe: 0x5a3a22 } },
-  { name: 'Bu RT', bold: .75, spec: { q: 1.55, w: 1, shirt: 0xc2387a, pants: 0x3b2b4a, veil: 0xf2c14e, bag: 0x2f7d5b, bagD: 0x174a34 } },
-  { name: 'Bocil', bold: .3, size: .74, spec: { q: 1.6, shirt: 0xf28a1c, shirt2: 0xd86f0c, pants: 0x274a8a, bag: 0, shoe: 0xe03131 } },
-  { name: 'Bang Ojol', bold: 1, spec: { q: 1.55, shirt: 0x1f9a4d, shirt2: 0x14763a, pants: 0x20242c, helm: 0x1c6e3c, sleeve: 1, bag: 0, shoe: 0x22252a } },
+  { name: 'Pak Sarung', file: 'sarung', bold: .5, spec: { q: 1.55, shirt: 0xf3efe4, shirt2: 0xe2dccb, pants: 0x2b2d33, sarong: 0x7a2f4f, sarong2: 0xd9b25a, peci: 1, bag: 0, shoe: 0x5a3a22 } },
+  { name: 'Bu RT', file: 'burt', bold: .75, spec: { q: 1.55, w: 1, shirt: 0xc2387a, pants: 0x3b2b4a, veil: 0xf2c14e, bag: 0x2f7d5b, bagD: 0x174a34 } },
+  { name: 'Bocil', file: 'bocil', bold: .3, size: .95, plain: .74, spec: { q: 1.6, shirt: 0xf28a1c, shirt2: 0xd86f0c, pants: 0x274a8a, bag: 0, shoe: 0xe03131 } },
+  { name: 'Bang Ojol', file: 'ojol', bold: 1, spec: { q: 1.55, shirt: 0x1f9a4d, shirt2: 0x14763a, pants: 0x20242c, helm: 0x1c6e3c, sleeve: 1, bag: 0, shoe: 0x22252a } },
 ];
-export const buildRivals = () => CAST.map(c => { const r = makeRunner(c.spec); r.root.scale.setScalar(c.size ?? 1); r.root.visible = false; return Object.assign(r, { name: c.name, bold: c.bold, tmp: newPose() }); });
+export const loadRivals = ready => Promise.all(CAST.map(async c => {
+  let r; try { r = await loadHuman(c.file, ready); } catch (e) { console.warn('Karakter detail gagal dimuat', e); await ready; r = makeRunner(c.spec); }
+  r.root.scale.setScalar((r.human ? c.size : c.plain ?? c.size) ?? 1); r.root.visible = false; return Object.assign(r, { name: c.name, bold: c.bold, tmp: newPose() });
+}));
 
 const HOME = [6, -5, 11, -9], LANES = [0, 1, -1, 0], ACT = .16;
 export function resetRivals(foes) { foes.forEach((r, i) => Object.assign(r, { d: HOME[i], lane: LANES[i], x: LANES[i] * 2.5, y: 0, vy: 0, v: 2, n: 0, stun: 0, slide: 0, want: HOME[i], wt: 2 + i, cool: 6 + i * 3, tele: 0, firm: 0, think: i * .04, phase: i * 1.7, roll: 0, seen: new WeakMap() })); }
@@ -59,7 +63,7 @@ export function animateRivals(foes, dt, clock, run) {
   for (const r of foes) {
     if (!run) r.v = Math.max(0, r.v - 9 * dt), r.d += r.v * dt; r.phase += dt * (5.2 + r.v * .62) * (r.v > .4 ? 1 : 0); const t = r.tmp;
     if (r.v < .8) POSE.idle(t, clock + r.phase); else if (r.stun > .15) POSE.fall(t, clock); else if (r.slide > 0 && r.y < .3) POSE.slide(t); else if (r.vy !== 0) POSE.jump(t, r.vy / 9); else POSE.run(t, r.phase, 1, r.w);
-    mixPose(r.pose, t, r.vy === 0 && r.stun <= 0 && r.slide <= 0 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 16)); applyPose(r, r.pose, r.roll); r.root.position.set(r.x, r.y, -r.d); r.root.rotation.y = r.roll * .9;
-    r.bag.scale.setScalar(lerp(r.bag.scale.x, r.n ? .7 + Math.min(r.n, 20) * .035 : .001, .2)); r.bag.rotation.set(-r.bones.faL.rotation.x - r.bones.uaL.rotation.x + Math.sin(r.phase) * .3, 0, 0);
+    mixPose(r.pose, t, r.vy === 0 && r.stun <= 0 && r.slide <= 0 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 16)); if (r.human) poseHuman(r, r.roll, r.v >= .8 && r.stun <= .15 && !(r.slide > 0 && r.y < .3) && r.vy === 0, r.phase, dt); else applyPose(r, r.pose, r.roll); r.root.position.set(r.x, r.y, -r.d); r.root.rotation.y = r.roll * .9;
+    r.bag.scale.setScalar(lerp(r.bag.scale.x, r.n ? .7 + Math.min(r.n, 20) * .035 : .001, .2)); if (!r.human) r.bag.rotation.set(-r.bones.faL.rotation.x - r.bones.uaL.rotation.x + Math.sin(r.phase) * .3, 0, 0);
   }
 }

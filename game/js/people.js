@@ -89,6 +89,7 @@ function parts(o) {
     }
     return z < -.07 && Math.hypot((ax - .031) * 1, (y - 1.655) * 1.6) < .012 ? 0x17100d : z < -.07 && Math.abs(y - 1.685 + ax * .1) < .006 && ax > .015 && ax < .048 ? 0x2a1a12 : z < -.07 && Math.abs(y - 1.592 - ax * ax * 5) < .005 && ax < .026 ? 0x8d4a3c : skin; }, ['chest', 'neck', 'head']);
   if (o.helm) add((x, y, z) => { const d = ell(x, y, z, [0, 1.675, .008], [.135, .145, .152]); return Math.max(d, -ell(x, y, z, [0, 1.64, -.17], [.1, .07, .1])); }, [-.17, 1.48, -.2], [.17, 1.87, .2], .0095, (x, y) => Math.abs(y - 1.69) < .011 ? 0xf4f1ea : o.helm, ['head']);
+  if (o.helm) out.at(-1).helm = 1;
   if (o.peci) add((x, y, z) => { const d = Math.max(Math.hypot(x / .092, (z - .012) / .108) - 1, 0) * .1 + (Math.hypot(x / .092, (z - .012) / .108) < 1 ? (Math.hypot(x / .092, (z - .012) / .108) - 1) * .1 : 0); return Math.max(d, 1.7 - y, y - 1.79) - .004; }, [-.13, 1.66, -.14], [.13, 1.83, .16], .009, 0x15161a, ['head']);
   if (!w && !o.helm) add((x, y, z) => {
     let d = ell(x, y, z, [0, 1.672, .012], [.088, .098, .101]); d = smin(d, ell(x, y, z, [.012, 1.75, -.045], [.062, .028, .05]), .03); const cut = .11 - (z + .06) * .7 - (y - 1.6); d = Math.max(d, cut * .55 - .025);
@@ -119,10 +120,10 @@ export function bagMesh() {
   const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(kr.pos, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(kr.nor, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(kr.pos.map((_, i) => [.75, .04, .05][i % 3]), 3)); kg.setIndex(kr.idx);
   const bag = new THREE.Mesh(kg, MAT.gloss); bag.castShadow = true; bag.position.set(-.02, -.09, -.02); bag.scale.setScalar(.001); return bag;
 }
-// the backpack on its own, for characters that come from a file
-export function packGeo(w) {
-  const all = parts({ w }), pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
-  for (const q of all.slice(all.p0, all.p1)) { q.strap = q.bones.length > 1; if (q.strap && w) continue; // a veil covers the straps
+// a backpack or a helmet on its own, for characters that come from a file
+export function partGeo(o) {
+  const w = o.w, all = parts(o), pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
+  for (const q of (o.helm ? all.filter(q => q.helm) : all.slice(all.p0, all.p1))) { q.strap = !o.helm && q.bones.length > 1; if (q.strap && w) continue; // a veil covers the straps
     const m = nets(q.f, q.mn, q.mx, q.c * (LITE ? 1.7 : 1.2)), b = pos.length / 3; for (let i = 0; i < m.pos.length; i += 3) { const p = [m.pos[i], m.pos[i + 1], m.pos[i + 2]]; pos.push(...p); nor.push(m.nor[i], m.nor[i + 1], m.nor[i + 2]); c.set(typeof q.col === 'function' ? q.col(...p) : q.col); col.push(c.r, c.g, c.b); } for (let i = 0; i < m.idx.length; i += 3) { const t = m.idx.slice(i, i + 3); if (!q.strap || t.every(v => m.pos[v * 3 + 2] < .015)) for (const v of t) idx.push(v + b); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
 }
@@ -168,7 +169,7 @@ export const POSE = {
 };
 export function applyPose(r, a, roll = 0) {
   for (const n of NAMES) { const i = I[n]; r.bones[n].rotation.set(a[i], a[i + 1], a[i + 2]); }
-  r.bones.hips.position.y = (r.hipY ?? .94) + a[N]; r.bones.hips.rotation.x += a[N + 1]; r.bones.hips.rotation.z += roll;
+  r.bones.hips.position.y = (r.hipY ?? .94) * (1 + a[N] / .94); r.bones.hips.rotation.x += a[N + 1]; r.bones.hips.rotation.z += roll;
 }
 export const mixPose = (a, b, k) => { for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * k; };
 export const newPose = () => new Float32Array(N + 2);
