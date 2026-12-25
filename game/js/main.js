@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSigns, makeSky, setTimeOfDay, Post, Mirror } from './gfx.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose } from './people.js';
-import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, lowDetail, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
+import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, buildRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
 import { initAudio, setSound, hold, play, music } from './audio.js';
 
@@ -21,8 +21,8 @@ const QUAL = {
 let mode = store.get('gfx', 'auto'), Q, scale = 1, renderer;
 const weak = () => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return /intel|swiftshader|basic render|radeon\(tm\) graphics/i.test(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); };
 // Built-in GPUs cannot fill a full screen at 60 fps: same effects, fewer pixels, edges smoothed in the final pass instead of MSAA.
-const LEAN = { msaa: 0, shadow: 1024, dens: .7 }, BUDGET = 0.85e6;
-const quality = () => { const k = mode === 'auto' ? (touch ? 'ringan' : weak() ? 'sedang' : 'tinggi') : mode, q = QUAL[k] ?? QUAL.sedang; return weak() && !touch ? { ...q, ...LEAN, dens: Math.min(q.dens, LEAN.dens) } : q; };
+const LEAN = { msaa: 0, shadow: 1024, dens: .7, ahead: 5 }, BUDGET = 0.85e6;
+const quality = () => { const k = mode === 'auto' ? (touch ? 'ringan' : weak() ? 'sedang' : 'tinggi') : mode, q = QUAL[k] ?? QUAL.sedang; return weak() && !touch ? { ...q, ...LEAN, dens: Math.min(q.dens, LEAN.dens), ahead: Math.min(q.ahead, LEAN.ahead) } : q; };
 try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: false, powerPreference: 'high-performance', stencil: false }); }
 catch { $('load').classList.add('err'); $('loadmsg').textContent = 'Browser ini tidak bisa menjalankan grafik 3D (WebGL 2). Coba aktifkan akselerasi hardware atau pakai browser lain.'; throw new Error('WebGL tidak tersedia'); }
 Q = quality(); renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
@@ -40,8 +40,8 @@ function resize() {
 }
 
 /* ---------- prebuilt pieces ---------- */
-const lib = { side: [[], [], []], low: [[], [], []], cross: {}, item: {}, obst: {}, icon: {} }, envs = []; let sky, line, home, heroes = [], foes = [], halo;
-const total = 39; let done = 0;
+const lib = { side: [[], [], []], low: [[], [], []], pair: {}, cross: {}, item: {}, obst: {}, icon: {} }, envs = []; let sky, line, home, heroes = [], foes = [], halo;
+const total = 52; let done = 0;
 const tick = () => { $('bar').style.width = Math.min(100, ++done / total * 100) + '%'; $('load').setAttribute('aria-valuenow', Math.min(100, done / total * 100) | 0); return new Promise(r => setTimeout(r)); };
 
 async function build() {
@@ -52,6 +52,7 @@ async function build() {
   for (const w of [0, 1]) { heroes.push(makeRunner(w)); await tick(); }
   foes = buildRivals(); foes.forEach(f => scene.add(f.root)); await tick();
   const F = [sideOffice, sidePasar, sideKampung], n = Q.dens < 1 ? 4 : 6; setFolk(Q.dens < 1 ? .064 : .042); for (let z = 0; z < 3; z++) for (let i = 0; i < n; i++) { lib.side[z].push(F[z](i, Q.dens)); lib.low[z].push(lowDetail(() => F[z](i, .3))); await tick(); }
+  for (let i = -1; i < CHUNKS; i++) if (!lib.pair[pairOf(i).join()]) { const [z, a, b] = pairOf(i); lib.pair[[z, a, b].join()] = [mergeSides(lib.side[z][a], lib.side[z][b]), mergeSides(lib.low[z][a], lib.low[z][b])]; await tick(); }
   for (const c of ['pasar', 'kampung', 'jpo', 'gate', 'gapura']) lib.cross[c] = cross(c); await tick();
   for (const o in OBST) lib.obst[o] = buildObst(o); lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
   for (const i of ITEMS) lib.item[i.id] = buildItem(i.id); icons(); await tick();
@@ -61,7 +62,7 @@ async function build() {
   const ht = new THREE.CanvasTexture(hc); halo = [new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.5, 1.2, .8) }), new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.1, .8, .45) })];
   await document.fonts.ready;
   // upload everything once so no piece stutters on first sight
-  resize(); const all = new THREE.Group(); [...lib.side.flat(), ...lib.low.flat(), ...Object.values(lib.cross), ...Object.values(lib.obst), ...Object.values(lib.item)].forEach((p, i) => { const c = p.clone(); c.position.set(0, 0, -5 - i); all.add(c); }); all.traverse(o => { o.frustumCulled = false; });
+  resize(); const all = new THREE.Group(); [...Object.values(lib.pair).flat(), ...Object.values(lib.cross), ...Object.values(lib.obst), ...Object.values(lib.item)].forEach((p, i) => { const c = p.clone(); c.position.set(0, 0, -5 - i); all.add(c); }); all.add(tag('GRATIS', '#0c4a3c', '#ffffff'), tag('AWAS!', '#b3201b', '#ffffff'), new THREE.Mesh(halo[0], halo[1]), new THREE.Mesh(halo[2], halo[3])); all.traverse(o => { o.frustumCulled = false; });
   for (const r of lib.road) { const m = new THREE.Mesh(...r); m.layers.set(1); m.receiveShadow = true; m.frustumCulled = false; all.add(m); } scene.add(all, home); setTimeOfDay(0, L); scene.environment = envs[0]; renderer.shadowMap.needsUpdate = true; if (Q.refl) mirror.render(scene, cam); U.uReflOn.value = Q.refl ? 1 : 0; post.render(scene, cam, {}); scene.remove(all); await tick();
 }
 
@@ -79,11 +80,11 @@ function icons() { // the HUD pictures are renders of the real models
 
 /* ---------- street streaming ---------- */
 const chunks = new Map(), zoneOf = i => i >= ZONE[2] ? 2 : i >= ZONE[1] ? 1 : 0;
+const pairOf = i => { const z = clamp(zoneOf(i), 0, 2), n = lib.side[z].length, pk = k => { const v = (k + n * 9) % n; return z === 2 && v === 2 ? 1 : v; }; return [z, z === 2 && i % 7 === 6 ? 2 : pk(i * 5 + 1), pk(i * 7 + 3)]; };
 function chunk(i) {
-  const g = new THREE.Group(), z = clamp(zoneOf(i), 0, 2), n = lib.side[z].length, mosque = z === 2 && i % 7 === 6, pk = k => { const v = (k + n * 9) % n; return z === 2 && v === 2 ? 1 : v; }, a = mosque ? 2 : pk(i * 5 + 1), b = pk(i * 7 + 3), full = new THREE.Group(), low = new THREE.Group();
-  for (const [G, src] of [[full, lib.side], [low, lib.low]]) { const r = src[z][a].clone(), l = src[z][b].clone(); l.rotation.y = Math.PI; l.position.z = -CH; G.add(r, l); }
+  const g = new THREE.Group(), key = pairOf(i), z = key[0], [full, low] = lib.pair[key.join()].map(p => p.clone());
   full.traverse(o => { o.layers.set(2); o.castShadow = false; }); low.traverse(o => o.layers.set(3)); g.userData = { full, low, far: null }; const m = new THREE.Mesh(...lib.road[z]); m.layers.set(1); m.receiveShadow = true; g.add(full, low, m); if (z < 2) g.add(lib.marks.clone());
-  const c = i === ZONE[1] ? 'gate' : i === ZONE[2] ? 'gapura' : z === 1 ? 'pasar' : z === 2 ? 'kampung' : i % 4 === 2 ? 'jpo' : null; if (c) g.add(lib.cross[c].clone()); g.position.z = -i * CH; scene.add(g); chunks.set(i, g);
+  const c = i === ZONE[1] ? 'gate' : i === ZONE[2] ? 'gapura' : z === 1 ? 'pasar' : z === 2 ? 'kampung' : i % 4 === 2 ? 'jpo' : null; if (c) g.add(lib.cross[c].clone()); g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
 }
 function stream(dist) { const a = Math.floor(dist / CH), lo = a - 1, hi = Math.min(CHUNKS - 1, a + Q.ahead); for (const [i, g] of chunks) if (i < lo || i > hi) { scene.remove(g); chunks.delete(i); } for (let i = lo; i <= hi; i++) if (!chunks.has(i)) chunk(i); for (const [i, g] of chunks) { const u = g.userData, far = i > a + (Q.dens < 1 ? 1 : 2); if (far !== u.far) { u.far = far; u.full.visible = !far; u.low.traverse(o => { far ? o.layers.enable(2) : o.layers.disable(2); if (o.isMesh) { o.userData.cs ??= o.castShadow; o.castShadow = o.userData.cs && (!far || !!o.material.emissiveMap); } }); } } home.visible = dist > GOAL - Q.ahead * CH - 20; }
 
@@ -207,8 +208,11 @@ function hit(o) {
   say(lost ? `Jatuh! Takjil tumpah, waktu -${HIT_COST} detik` : `Jatuh! Waktu -${HIT_COST} detik`, 'bad'); drawOrder(); drawScore();
 }
 function fling(g, p) { if (!g.parent) scene.add(g); debris.push({ g, v: new THREE.Vector3((Math.random() - .5) * 5 * p, 4 + Math.random() * 3 * p, -5 * p - Math.random() * 6), w: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(9), t: 1.8 }); }
-const PN = 160, pg = new THREE.BoxGeometry(.05, .05, .05), pm = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial(), PN), parts = Array.from({ length: PN }, () => ({ p: new THREE.Vector3(0, -99, 0), v: new THREE.Vector3(), t: 0 })); let pi = 0; pm.frustumCulled = false; { const c = new THREE.Color(1, 1, 1); for (let i = 0; i < PN; i++) pm.setColorAt(i, c); } pm.layers.set(1); scene.add(pm);
-function burst(p, col, n) { const c = new THREE.Color(col).multiplyScalar(2.4); for (let i = 0; i < n; i++) { const q = parts[pi]; q.p.copy(p); q.v.set((Math.random() - .5) * 5, Math.random() * 5, (Math.random() - .8) * 14); q.t = .55; pm.setColorAt(pi, c); pi = (pi + 1) % PN; } pm.instanceColor.needsUpdate = true; }
+// Sparks move in the vertex shader. Each instance matrix only stores velocity, birth time and origin, so a burst is one upload.
+const PN = 160, SPARK = .55, pm = new THREE.InstancedMesh(new THREE.BoxGeometry(.05, .05, .05), new THREE.MeshBasicMaterial(), PN); let pi = 0, sparkEnd = 0;
+pm.material.onBeforeCompile = sh => { sh.uniforms.uTime = U.uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <project_vertex>', `float age=uTime-instanceMatrix[0].w,k=max(0.,${SPARK}-age)*2.;vec4 mvPosition=viewMatrix*vec4(instanceMatrix[3].xyz+instanceMatrix[0].xyz*age-vec3(0.,4.5*age*age,0.)+position*k,1.);gl_Position=projectionMatrix*mvPosition;`); };
+pm.frustumCulled = false; for (let i = 0; i < PN; i++) { pm.setColorAt(i, new THREE.Color(1, 1, 1)); pm.instanceMatrix.array[i * 16 + 3] = -99; } pm.layers.set(1); scene.add(pm);
+function burst(p, col, n) { const c = new THREE.Color(col).multiplyScalar(2.4), a = pm.instanceMatrix.array; for (let i = 0; i < n; i++) { const o = pi * 16; a[o] = (Math.random() - .5) * 5; a[o + 1] = Math.random() * 5; a[o + 2] = (Math.random() - .8) * 14; a[o + 3] = clock; a[o + 12] = p.x; a[o + 13] = p.y; a[o + 14] = p.z; pm.setColorAt(pi, c); pi = (pi + 1) % PN; } pm.instanceMatrix.needsUpdate = pm.instanceColor.needsUpdate = pm.visible = true; sparkEnd = clock + SPARK; }
 
 /* ---------- update ---------- */
 const platAt = (x, d) => { let h = 0; for (const o of obst) if (OBST[o.id].plat && Math.abs(o.g.position.x - x) < 1.15) h = Math.max(h, platH(o.z - d)); return h; };
@@ -267,9 +271,10 @@ function world(dt) {
   sky.position.copy(cam.position); line.position.set(0, 0, -s.dist); glowP.position.set(s.x * .4, 4, -s.dist - 2); glowP.intensity = night * 26 * (s.dist < ZONE[1] * CH ? .5 : 1);
   for (const o of items) { const on = o.hot || !!wanted(o.id); o.a.visible = o.b.visible = on; o.g.rotation.y = clock * 1.9 + o.ph; o.b.rotation.y = -o.g.rotation.y; o.b.position.set(0, 0, 0); o.g.position.y = o.y + Math.sin(clock * 3 + o.ph) * .07; if (o.t) { o.t.position.set(o.lane * LANE, o.y + (o.hot ? 1.35 : .82), -o.z); o.t.visible = o.z - s.dist < 48; } }
   for (let i = debris.length - 1; i >= 0; i--) { const q = debris[i]; q.t -= dt; q.v.y -= 20 * dt; q.g.position.addScaledVector(q.v, dt); if (q.g.position.y < .1) { q.g.position.y = .1; q.v.y *= -.4; q.v.multiplyScalar(.8); } q.g.rotation.x += q.w.x * dt; q.g.rotation.y += q.w.y * dt; q.g.rotation.z += q.w.z * dt; if (q.t < 0) { scene.remove(q.g); debris.splice(i, 1); } }
-  const m = new THREE.Matrix4(); for (let i = 0; i < PN; i++) { const q = parts[i]; if (q.t > 0) { q.t -= dt; q.v.y -= 9 * dt; q.p.addScaledVector(q.v, dt); } m.makeScale(1, 1, 1).setPosition(q.p); const k = q.t > 0 ? q.t * 2 : 0; m.elements[0] = m.elements[5] = m.elements[10] = k; pm.setMatrixAt(i, m); } pm.instanceMatrix.needsUpdate = true; s.hitFx = Math.max(0, s.hitFx - dt * 1.6);
+  if (clock > sparkEnd) pm.visible = false; s.hitFx = Math.max(0, s.hitFx - dt * 1.6);
 }
 function draw() {
+  scene.updateMatrixWorld(); // once per frame, not once per pass
   renderer.info.reset(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shRT); renderer.render(scene, shCam); U.uReflOn.value = Q.refl ? 1 : 0; if (Q.refl) mirror.render(scene, cam);
   const sp = st === 'run' ? clamp((S.speed - 7) / 11) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp * .115, rays: Q.rays, dusk: night, hit: S.hitFx });
 }
@@ -278,19 +283,20 @@ let marks; function alerts() { marks ??= foes.map(() => { const t = tag('AWAS!',
 
 /* ---------- adaptive resolution ---------- */
 // Runs in every graphics mode. A step that does not make frames shorter is undone for a while, so a slow display or CPU never costs sharpness.
-let fr = [], tried = null, rest = 0; const tuned = () => { fr = []; tried = null; rest = 0; };
-function adapt(ms) {
-  if (document.hidden || ms > 900 || performance.now() < rest) return; fr.push(ms); if (fr.length < 45) return;
-  const a = fr.sort((x, y) => x - y).slice(0, 41).reduce((x, y) => x + y) / 41; fr = [];
+// Resizing costs one long frame, so it waits for a clear trend and is skipped when the CPU, not the GPU, is the limit.
+let fr = [], tried = null, rest = 0, busy = 0; const tuned = () => { fr = []; tried = null; rest = busy = 0; };
+function adapt(ms, cpu) {
+  if (document.hidden || ms > 900 || performance.now() < rest) return; busy += cpu; fr.push(ms); if (fr.length < 90) return;
+  const a = fr.sort((x, y) => x - y).slice(0, 82).reduce((x, y) => x + y) / 82, c = busy / 90; fr = []; busy = 0;
   if (tried && a > tried.a * .97) { Q = tried.Q; scale = tried.scale; tried = null; rest = performance.now() + 25000; setShadow(); resize(); return; }
-  tried = null; if (a < 17.7) return; const was = { a, Q, scale };
-  if (Q.msaa && !touch) Q = { ...Q, msaa: 0, shadow: 1024 }; else if (scale > .72) scale = Math.max(.7, scale * .88); else if (mode === 'auto' && Q.refl) Q = { ...Q, refl: 0, rays: false }; else if (mode === 'auto' && Q.ahead > 3) Q = { ...Q, ahead: 3 }; else return;
+  tried = null; if (a < 18.6) return; const was = { a, Q, scale };
+  if (Q.msaa && !touch) Q = { ...Q, msaa: 0, shadow: 1024 }; else if (c > 12 && Q.ahead > 4) Q = { ...Q, ahead: 4 }; else if (c > 12) return; else if (scale > .72) scale = Math.max(.7, scale * .88); else if (mode === 'auto' && Q.refl) Q = { ...Q, refl: 0, rays: false }; else if (mode === 'auto' && Q.ahead > 3) Q = { ...Q, ahead: 3 }; else return;
   tried = was; if (was.Q.shadow !== Q.shadow) setShadow(); resize();
 }
 const setShadow = () => { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; };
 
 let last = 0; function frame(now) {
-  requestAnimationFrame(frame); const raw = now - last, dt = Math.min(.05, raw / 1000 || .016); last = now; if (st === 'pause') return; step(dt); draw(); adapt(raw);
+  requestAnimationFrame(frame); const raw = now - last, dt = Math.min(.05, raw / 1000 || .016); last = now; if (st === 'pause') return; const t = performance.now(); step(dt); draw(); adapt(raw, performance.now() - t);
 }
 function step(dt) {
   clock += dt; U.uTime.value = clock; if (st === 'run') { run(dt); drawHud(); }
@@ -322,5 +328,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('load').hidden = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Memori grafik habis. Muat ulang halaman, lalu pilih grafik Ringan.'; });
 
 if (location.hostname === 'localhost') window.G = { get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
-try { setShadow(); await build(); pickHero(who ? 1 : 0); soundUi(); menu(); $("load").hidden = true; requestAnimationFrame(frame); }
+try { setShadow(); await build(); pickHero(who ? 1 : 0); soundUi(); menu(); scene.matrixWorldAutoUpdate = false; $("load").hidden = true; requestAnimationFrame(frame); }
 catch (e) { console.error(e); $('load').classList.add('err'); $('loadmsg').textContent = 'Game gagal dimuat. Periksa koneksi, lalu muat ulang halaman.'; }

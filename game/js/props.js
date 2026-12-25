@@ -50,6 +50,23 @@ export class Kit {
   }
 }
 
+// Both sides of a street chunk as one mesh per material: half the draw calls of two separate sides. b is turned around to face a.
+export function mergeSides(a, b) {
+  const G = new THREE.Group(), by = new Map();
+  for (const [src, turn] of [[a, 0], [b, 1]]) for (const m of src.children) { const k = m.material.uuid + m.castShadow; (by.get(k) ?? by.set(k, []).get(k)).push([m, turn]); }
+  for (const list of by.values()) {
+    const g = new THREE.BufferGeometry(), idx = []; let base = 0;
+    for (const n of ['position', 'normal', 'uv', 'color']) {
+      const out = new Float32Array(list.reduce((t, [m]) => t + m.geometry.attributes[n].array.length, 0)); let o = 0;
+      for (const [m, turn] of list) { const s = m.geometry.attributes[n].array; out.set(s, o); if (turn && (n === 'position' || n === 'normal')) for (let i = o; i < o + s.length; i += 3) { out[i] = -out[i]; out[i + 2] = -out[i + 2] - (n === 'position' ? CH : 0); } o += s.length; }
+      g.setAttribute(n, new THREE.BufferAttribute(out, n === 'uv' ? 2 : 3));
+    }
+    for (const [m] of list) { for (const v of m.geometry.index.array) idx.push(v + base); base += m.geometry.attributes.position.count; }
+    g.setIndex(idx); g.computeBoundingSphere(); const s = list[0][0], m = new THREE.Mesh(g, s.material); m.castShadow = s.castShadow; m.receiveShadow = s.receiveShadow; m.renderOrder = s.renderOrder; G.add(m);
+  }
+  return G;
+}
+
 /* ---------- takjil ---------- */
 const lathe = (pts, n = 20) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n);
 const bowl = (k, col) => k.geo('gloss', lathe([[.001, 0], [.13, 0], [.14, .03], [.24, .12], [.29, .24], [.305, .25], [.29, .26], [.2, .1], [.001, .06]]), col, 0, -.18, 0);
