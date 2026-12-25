@@ -84,11 +84,15 @@ h3{font:700 16px/1.2 "Baloo 2",sans-serif;margin:10px 0 4px}#board{list-style:no
  #end{align-items:center;padding:12px}.bon{padding:16px 18px}.bon h2{font-size:29px}
 }
 @media(max-width:700px){
- #hud{padding:10px}#clock{top:10px;left:10px;transform:none;min-width:0;width:158px;padding:4px 12px 7px}#time{font-size:32px}#right{top:10px;right:10px;gap:6px}#pausebtn{padding:6px 12px}#score{font-size:24px}#pts{padding:4px 10px}
- #nota{left:10px;top:112px;width:auto;padding:6px 10px 12px}#nota h2{font-size:15px;padding-bottom:3px}#orderlist{display:flex;gap:10px}#orderlist li{display:block;text-align:center}#orderlist span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}#orderlist b{display:block;font-size:17px}#say{font-size:17px;top:max(30%,274px)}
+ /* Dua baris tipis di area langit, supaya jalan di depan pelari tidak tertutup */
+ #clock{top:8px;left:8px;transform:none;min-width:0;width:min(40vw,170px);height:48px;padding:5px 12px}#clock>span,#stops,#pts>span,#nota h2,#orderlist span,#cash span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}#time{font-size:25px}#route{margin:6px 0 0}
+ #right{top:8px;right:8px;gap:6px;height:48px}#pausebtn{padding:4px 12px}#pts{padding:5px 10px}#score{display:block;font-size:21px}#rank{font-size:13px;margin-top:2px;line-height:1.1}
+ #nota{left:8px;right:8px;top:62px;width:auto;max-width:440px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 12px 10px}#orderlist{display:flex;gap:12px;margin:0}#orderlist li{display:flex;gap:3px}#orderlist img{width:30px;height:30px}#orderlist b{font-size:17px}
+ #cash{display:block;border:0;margin:0;padding:0;text-align:right}#money{display:block;font-size:18px;line-height:1.15}#cash div{height:5px;width:82px}
+ #say{top:112px;font-size:15px;padding:6px 12px;max-width:calc(100vw - 16px)}#say.war{font-size:20px;padding:7px 14px}
 }
 @media(max-height:520px) and (min-width:701px){#nota{width:190px}#orderlist img{width:30px;height:30px}#orderlist li{grid-template-columns:30px 1fr auto}}
-@media(max-height:520px){#say{top:max(27%,130px)}}
+@media(max-height:520px) and (min-width:701px){#clock>span,#stops{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}#clock{top:8px;padding:4px 14px 8px}#time{font-size:26px}#route{margin:5px 0 0}#say{top:66px;font-size:16px;padding:6px 14px}#say.war{font-size:20px;padding:7px 14px}}
 @media(max-aspect-ratio:1/1){#menu,#end{align-items:flex-end;justify-content:center}}
 @media(prefers-reduced-motion:reduce){.shake{animation:none}#nota.new{animation:none}#say{transition:none}}
 </style>
