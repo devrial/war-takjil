@@ -211,7 +211,7 @@ const curb = (k, x) => { for (let i = 0; i < 40; i++) k.box('plain', .16, .17, .
 
 /* ---------- street sides, each built for x > 0; z runs 0 to -40 ---------- */
 export function sideOffice(seed, D) {
-  const k = new Kit(), R = rng(seed * 77 + 3); for (let i = 0; i < 10; i++) { k.box('plaster', .34, .5, 3.6, 4.5, 0, -2 - i * 4, 0xc9c4b8); k.box('plain', .36, .13, 3.6, 4.5, .28, -2 - i * 4, i & 1 ? 0xf2efe6 : 0xc33220); }
+  const k = new Kit(), R = rng(seed * 77 + 3); for (let i = 0; i < 10; i++) { k.box('plaster', .34, .5, 3.6, 4.5, 0, -2 - i * 4, 0xc9c4b8); k.box('plain', .36, .13, 3.62, 4.5, .28, -2 - i * 4, i & 1 ? 0xf2efe6 : 0xc33220); }
   k.box('aspal', 4.2, .02, CH, 6.7, 0, -CH / 2, 0xffffff, { sh: 1 }); const cc = [0xe8e8e4, 0x20242a, 0x9aa0a4, 0x7c1c1c, 0x23405f, 0xb8b2a4];
   for (let z = -2.8 - R() * 1.5; z > -38; z -= 5.4 + R() * 1.6) { const t = R(); t < .22 ? car(k, 6.4, z, 0, [0x2b8cc4, 0x3aa655, 0xd84a2b][R() * 3 | 0], 1) : t < .8 ? car(k, 6.3 + R() * .3, z, 0, cc[R() * 6 | 0], R() < .35 ? 2 : 0) : (bike(k, 5.7, z, 0, cc[R() * 6 | 0], SHIRTS[R() * 2 | 0]), bike(k, 7.2, z + 1, 0, cc[R() * 6 | 0], SHIRTS[2 + R() * 2 | 0])); }
   ground(k, 8.9, 6.5, 0xd2cbbf); curb(k, 8.85); for (let i = 0; i < 4; i++) { const z = -5 - i * 10; k.box('plaster', 1.4, .42, 3.4, 10.1, .1, z, 0xb7ad9b); tree(k, 10.1, z, 5.6 + R() * 1.4, R, D, [0xffffff, 0xfff0c8, 0xe9ffd2][R() * 3 | 0]); if (i & 1) lamp(k, 9.3, z + 5, 7.6); }

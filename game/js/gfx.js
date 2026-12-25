@@ -98,13 +98,13 @@ export function patch(m, o = {}) {
     } else if (o.road) {
       f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float pn=texture2D(uNoise,vWP.xz/19.).r*.62+texture2D(uNoise,vWP.zx/6.3).g*.38;
-        float pud=smoothstep(.50,.60,pn)*${o.road.toFixed(2)};float damp=smoothstep(.34,.56,pn);
+        float pud=smoothstep(.48,.64,pn)*${o.road.toFixed(2)};float damp=smoothstep(.34,.56,pn);
         roughnessFactor=mix(mix(roughnessFactor,.42,damp),.045,pud);diffuseColor.rgb*=mix(1.,.5,max(damp*.7,pud));`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,pud*.97));`);
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,pud*.97));{vec3 dn=fwidth(normal);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(dot(dn,dn)*.6,.35)));}`);
       pre += `if(uReflOn>.5){vec3 V=normalize(vViewPosition);float fr=.03+.97*pow(1.-saturate(dot(nonPerturbedNormal,V)),4.);
-        vec2 ru=vRf.xy/vRf.w+(normal.xy-nonPerturbedNormal.xy)*.06;float lod=mix(4.2,.6,pud);vec3 rc=vec3(0.);
-        for(int i=0;i<5;i++){rc+=min(textureLod(uRefl,ru+vec2(0.,(float(i)-2.)*mix(.022,.003,pud)),lod).rgb,vec3(9.));}
-        outgoingLight=mix(outgoingLight,rc*.2,saturate(fr*mix(.30+.35*damp,.95,pud)));}`;
+        vec2 ru=vRf.xy/vRf.w+(normal.xy-nonPerturbedNormal.xy)*.022;float lod=mix(3.3,.6,pud);vec3 rc=vec3(0.);
+        for(int i=0;i<8;i++){float a=float(i)*2.4,q=sqrt((float(i)+.5)/8.);vec3 s=textureLod(uRefl,ru+vec2(cos(a),sin(a))*q*mix(vec2(.034,.05),vec2(.002,.006),pud),lod).rgb;rc+=s*min(1.,7./max(max(s.r,s.g),max(s.b,.01)));}
+        outgoingLight=mix(outgoingLight,rc*.125,saturate(fr*mix(.30+.35*damp,.95,pud)));}`;
     }
     f = f.replace('#include <opaque_fragment>', pre + `{float fl=length(vFW);outgoingLight=mix(outgoingLight,fogColor2(vFW/fl),fogAmt(fl));}\n#include <opaque_fragment>`);
     sh.fragmentShader = f;
@@ -160,7 +160,7 @@ export async function makeMaterials(step) {
   }); await step();
 
   Object.assign(MAT, {
-    road: std({ ...asphalt, vertexColors: false, normalScale: new THREE.Vector2(1, 1).multiplyScalar(asphalt.roughness ? 2.4 : .8) }, { road: 1 }), aspal: std({ ...asphalt }),
+    road: std({ ...asphalt, vertexColors: false, normalScale: new THREE.Vector2(1, 1).multiplyScalar(asphalt.roughness ? 1.5 : .8) }, { road: 1 }), aspal: std({ ...asphalt }),
     roadK: std({ ...paving, vertexColors: false }, { road: .8 }),
     paving: std({ ...paving }), plaster: std({ ...plaster }), roof: std({ ...roof }),
     metal: std({ ...metal, metalness: .55 }), wood: std({ ...wood }),
