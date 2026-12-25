@@ -109,6 +109,7 @@ export function patch(m, o = {}) {
 const surface = ({ roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }, p) => patch(LITE ? new THREE.MeshLambertMaterial({ vertexColors: true, ...o })
   : new THREE.MeshStandardMaterial(Object.fromEntries(Object.entries({ vertexColors: true, roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }).filter(e => e[1] !== undefined))), { ...p, lit: 1 });
 export const MAT = {};
+export const skinMat = (map, normalMap) => surface({ map, normalMap: normalMap ?? undefined, vertexColors: false, roughness: .95, envMapIntensity: .8 }, { rim: .07 });
 export const TILE = { plaster: 3, roof: 1.6, metal: 1.4, wood: 1.1, fabric: .8, paving: 1.6, asphalt: 4, concrete: 3 };
 
 export async function makeMaterials(step) {

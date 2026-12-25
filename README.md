@@ -36,7 +36,9 @@ Butuh internet, karena three.js dan font diambil dari CDN.
 - `game/index.html`: tampilan dan menu game
 - `game/js/main.js`: aturan main, kamera, skor, budget
 - `game/js/rivals.js`: perilaku empat saingan
-- `game/js/people.js`: bentuk dan gerakan tokoh
+- `game/js/people.js`: bentuk saingan dan gerakan semua tokoh
+- `game/js/human.js`: pemuat model Mas kantoran dan Mbak berhijab
+- `game/aset/`: model, tekstur, dan gerakan lari dari [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (lisensi MIT, warnanya diubah). Teks lisensinya ada di `game/aset/LICENSE-rocketbox.md`
 - `game/js/props.js`: takjil, lapak, rintangan, rumah
 - `game/js/gfx.js`: tekstur, langit, pantulan, efek layar
 - `game/js/audio.js`: musik dan efek suara

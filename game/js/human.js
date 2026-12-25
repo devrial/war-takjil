@@ -1,0 +1,35 @@
+// Playable characters from the Microsoft Rocketbox library (MIT, see aset/LICENSE-rocketbox.md).
+// Their joints carry the same names and rest pose as people.js, so every pose there works on them too.
+import * as THREE from 'three';
+import { LITE, MAT, skinMat, clamp, lerp } from './gfx.js';
+import { applyPose, bagMesh, packGeo } from './people.js';
+
+const FILES = ['mas', 'mbak'], FIT = [{ y: .02, z: -.03 }, { y: -.03, z: -.005 }], url = f => new URL('../aset/' + f, import.meta.url).href;
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), UP = new THREE.Vector3(1, 0, 0);
+const tex = async (f, srgb) => { const t = await new THREE.TextureLoader().loadAsync(url(f)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = LITE ? 2 : 8; return t; };
+
+export async function loadHuman(w) {
+  const name = FILES[w], [buf, map, normalMap] = await Promise.all([fetch(url(name + '.bin')).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }), tex(name + '.webp', true), LITE ? null : tex(name + '-n.webp')]);
+  const n = new Uint32Array(buf, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), V = H.verts, J = H.names.length; let o = 4 + n;
+  const take = (T, k) => { const a = new T(buf, o, k); o += a.byteLength; return a; }, g = new THREE.BufferGeometry(), at = (id, a, s, norm) => g.setAttribute(id, new THREE.BufferAttribute(a, s, norm));
+  at('position', Float32Array.from(take(Int16Array, V * 4).filter((_, i) => i % 4 < 3), v => v / 16000), 3); at('normal', take(Int8Array, V * 4), 4, true); at('uv', take(Uint16Array, V * 2), 2, true); at('skinIndex', take(Uint8Array, V * 4), 4); at('skinWeight', take(Uint8Array, V * 4), 4, true);
+  const run = Float32Array.from(take(Int16Array, H.frames * J * 4), v => v / 32767); g.setIndex(new THREE.BufferAttribute(take(Uint16Array, H.index), 1));
+  const bones = {}, list = H.names.map((id, i) => { const b = bones[id] = new THREE.Bone(), p = H.joint[i], q = H.joint[H.par[i]] ?? [0, 0, 0]; b.name = id; b.position.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]); return b; });
+  list.forEach((b, i) => H.par[i] >= 0 && list[H.par[i]].add(b));
+  const mesh = new THREE.SkinnedMesh(g, skinMat(map, normalMap)); mesh.add(bones.hips); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(list)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+  const c = H.joint[H.names.indexOf('chest')], f = FIT[w], pack = new THREE.Mesh(packGeo(w), MAT.body); pack.position.set(-c[0], f.y - c[1], f.z - c[2]); pack.castShadow = pack.receiveShadow = true; bones.chest.add(pack);
+  const bag = bagMesh(); bones.haL.add(bag); const root = new THREE.Group(); root.add(mesh);
+  return { root, mesh, bones, bag, pack, w, pose: null, human: { run, list, H, J }, hipY: H.joint[0][1], k: 0 };
+}
+
+// Motion-captured stride, blended over the hand-made poses while the runner is on the ground.
+export function poseHuman(r, roll, on, phase, dt) {
+  applyPose(r, r.pose, roll); const { run, list, H, J } = r.human, k = r.k = clamp(r.k + (on ? dt : -dt) * 7);
+  if (k > 0) {
+    const e = k * k * (3 - 2 * k), t = ((((phase / Math.PI - .5) / 2 + H.peak) % 1 + 1) % 1) * H.frames, f0 = Math.floor(t) % H.frames, f1 = (f0 + 1) % H.frames, u = t - Math.floor(t);
+    for (let i = 0; i < J; i++) { qa.fromArray(run, (f0 * J + i) * 4); qb.fromArray(run, (f1 * J + i) * 4); list[i].quaternion.slerp(qa.slerp(qb, u), e); }
+    r.bones.hips.position.y = lerp(r.bones.hips.position.y, lerp(H.hip[f0], H.hip[f1], u), e); r.bones.hips.rotation.z += roll * e;
+  } else for (const n of ['clL', 'clR', 'toL', 'toR']) r.bones[n].quaternion.identity();
+  // the takjil bag always hangs straight down from the hand
+  qc.identity(); for (const n of ['hips', 'spine', 'chest', 'clL', 'uaL', 'faL', 'haL']) qc.multiply(r.bones[n].quaternion); r.bag.quaternion.copy(qc.invert()).multiply(qa.setFromAxisAngle(UP, Math.sin(phase) * .3));
+}

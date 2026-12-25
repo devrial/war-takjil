@@ -100,16 +100,31 @@ function parts(o) {
   }, [-.29, 1.2, -.22], [.29, 1.82, .27], .01, o.veil ?? 0xf0d9c4, ['head', 'neck', 'chest']);
   // backpack with pocket and straps
   const bag = o.bag ?? (w ? 0xd9962a : 0xc4361f), bagD = o.bagD ?? (w ? 0x8d5c14 : 0x7c1d10), pack = o.bag !== 0;
-  const bs = w ? .84 : 1; if (pack) add((X, Y, Z) => {
+  out.p0 = out.length; const bs = w ? .84 : 1; if (pack) add((X, Y, Z) => {
     const x = X / bs, y = (Y - 1.3) / bs + 1.3, z = (Z - .125) / bs + .125;
     let d = rbox(x, y, z, [0, 1.23, .205], [.142, .2, .078], .06); d = smin(d, rbox(x, y, z, [0, 1.15, .275], [.108, .095, .045], .035), .012); d = Math.min(d, Math.hypot(Math.hypot(x, y - 1.435) - .03, z - .2) - .008);
     return d + Math.abs(Math.hypot(x, (y - 1.25) * .8) - .13) * 0 - (Math.abs(y - 1.3) < .006 ? .004 : 0) + fold(x, y, z, .005);
   }, [-.17, 1.0, .09], [.17, 1.49, .34], .0095, (x, y, z) => Math.abs(y - 1.3) < .009 || (z > .28 && Math.abs(y - 1.215) < .007) ? bagD : y > 1.32 && y < 1.338 && z > .22 ? 0xf5f1e6 : bag, ['chest']);
   if (pack) sym((X, Y, z) => { const x = w ? X / .8 : X, y = w ? Y + .045 : Y; let d = cap(x, y, z, [.095, 1.43, .13], [.105, 1.487, .02], .02, .02); d = Math.min(d, cap(x, y, z, [.105, 1.487, .02], [.112, 1.38, -.105], .02, .02), cap(x, y, z, [.112, 1.38, -.105], [.13, 1.14, -.09], .02, .016), cap(x, y, z, [.13, 1.14, -.09], [.14, 1.1, .12], .015, .013)); return d; }, [-.18, 1.06, -.15], [.18, 1.53, .17], .011, bagD, ['chest', 'spine']);
+  out.p1 = out.length;
   // trainers
   sym((x, y, z) => { let d = rbox(x, y, z, [A[0], .045, -.035], [.044, .045, .135], .038); d = smin(d, ell(x, y, z, [A[0], .085, .03], [.046, .055, .062]), .04); d = smin(d, ell(x, y, z, [A[0], .05, -.11], [.045, .04, .06]), .03); return Math.max(d, .004 - y); },
     [-.17, -.01, -.2], [.17, .16, .13], .0085, (x, y, z) => y < .032 ? 0xf4f1ea : (z > .055 && y > .06) ? 0xffc23d : o.shoe ?? (w ? 0xe8e3da : 0x2b3340), ['ftL', 'ftR']);
   return out;
+}
+
+// carrier bag that fills up as takjil is collected
+export function bagMesh() {
+  const kr = nets((x, y, z) => { let d = ell(x, y, z, [0, -.2, 0], [.1, .12, .075]); d = smin(d, cap(x, y, z, [0, -.12, 0], [0, -.01, 0], .05, .01), .06); return d + .012 * Math.sin(x * 70 + y * 45) * Math.sin(z * 60 + y * 30); }, [-.14, -.35, -.12], [.14, .03, .12], .013);
+  const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(kr.pos, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(kr.nor, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(kr.pos.map((_, i) => [.75, .04, .05][i % 3]), 3)); kg.setIndex(kr.idx);
+  const bag = new THREE.Mesh(kg, MAT.gloss); bag.castShadow = true; bag.position.set(-.02, -.09, -.02); bag.scale.setScalar(.001); return bag;
+}
+// the backpack on its own, for characters that come from a file
+export function packGeo(w) {
+  const all = parts({ w }), pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
+  for (const q of all.slice(all.p0, all.p1)) { q.strap = q.bones.length > 1; if (q.strap && w) continue; // a veil covers the straps
+    const m = nets(q.f, q.mn, q.mx, q.c * (LITE ? 1.7 : 1.2)), b = pos.length / 3; for (let i = 0; i < m.pos.length; i += 3) { const p = [m.pos[i], m.pos[i + 1], m.pos[i + 2]]; pos.push(...p); nor.push(m.nor[i], m.nor[i + 1], m.nor[i + 2]); c.set(typeof q.col === 'function' ? q.col(...p) : q.col); col.push(c.r, c.g, c.b); } for (let i = 0; i < m.idx.length; i += 3) { const t = m.idx.slice(i, i + 3); if (!q.strap || t.every(v => m.pos[v * 3 + 2] < .015)) for (const v of t) idx.push(v + b); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
 }
 
 export function makeRunner(o) {
@@ -130,10 +145,7 @@ export function makeRunner(o) {
   const bones = {}, list = NAMES.map(n => { const b = bones[n] = new THREE.Bone(), d = B[n], q = d.par ? P(d.par) : [0, 0, 0]; b.name = n; b.position.set(d.p[0] - q[0], d.p[1] - q[1], d.p[2] - q[2]); return b; });
   NAMES.forEach(n => B[n].par && bones[B[n].par].add(bones[n]));
   const mesh = new THREE.SkinnedMesh(g, MAT.body); mesh.add(bones.hips); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(list)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
-  // carrier bag that fills up as takjil is collected
-  const kr = nets((x, y, z) => { let d = ell(x, y, z, [0, -.2, 0], [.1, .12, .075]); d = smin(d, cap(x, y, z, [0, -.12, 0], [0, -.01, 0], .05, .01), .06); return d + .012 * Math.sin(x * 70 + y * 45) * Math.sin(z * 60 + y * 30); }, [-.14, -.35, -.12], [.14, .03, .12], .013);
-  const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(kr.pos, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(kr.nor, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(kr.pos.map((_, i) => [.75, .04, .05][i % 3]), 3)); kg.setIndex(kr.idx);
-  const bag = new THREE.Mesh(kg, MAT.gloss); bag.castShadow = true; bag.position.set(-.02, -.09, -.02); bones.haL.add(bag); bag.scale.setScalar(.001);
+  const bag = bagMesh(); bones.haL.add(bag);
   const root = new THREE.Group(); root.add(mesh); return { root, mesh, bones, bag, w: o.w ? 1 : 0, pose: new Float32Array(NAMES.length * 3 + 2) };
 }
 
@@ -156,7 +168,7 @@ export const POSE = {
 };
 export function applyPose(r, a, roll = 0) {
   for (const n of NAMES) { const i = I[n]; r.bones[n].rotation.set(a[i], a[i + 1], a[i + 2]); }
-  r.bones.hips.position.y = .94 + a[N]; r.bones.hips.rotation.x += a[N + 1]; r.bones.hips.rotation.z += roll;
+  r.bones.hips.position.y = (r.hipY ?? .94) + a[N]; r.bones.hips.rotation.x += a[N + 1]; r.bones.hips.rotation.z += roll;
 }
 export const mixPose = (a, b, k) => { for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * k; };
 export const newPose = () => new Float32Array(N + 2);

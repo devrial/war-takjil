@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LITE, setLite, U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSigns, makeSky, setTimeOfDay, Post, Mirror } from './gfx.js';
+import { loadHuman, poseHuman } from './human.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose } from './people.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, buildRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
@@ -65,18 +66,23 @@ const lib = { side: [[], [], [], []], low: [[], [], [], []], pair: {}, cross: {}
 let total = 52, done = 0;
 const tick = () => { $('bar').style.width = Math.min(100, ++done / total * 100) + '%'; $('load').setAttribute('aria-valuenow', Math.min(100, done / total * 100) | 0); return new Promise(r => setTimeout(r)); };
 
+// Only the chosen character is downloaded. If its files cannot be reached, the built-in figure takes over.
+async function getHero(i) {
+  if (heroes[i]) return heroes[i]; let h; try { h = await loadHuman(i); h.pose = newPose(); } catch (e) { console.warn('Karakter detail gagal dimuat', e); h = makeRunner(i); }
+  const t = h.torch = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(.028, .02, .17, 10), new THREE.MeshBasicMaterial({ color: 0x15171a })), l = new THREE.Mesh(new THREE.CircleGeometry(.025, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5.4, 4.2) })); c.rotation.x = -Math.PI / 2; l.position.z = -.087; l.rotation.y = Math.PI; t.add(c, l); t.position.set(0, -.08, -.03); t.rotation.x = -.9; t.visible = !!M.night; h.bones.haR.add(t);
+  return heroes[i] ??= h;
+}
 async function build() {
   await tick(); await makeMaterials(tick); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await tick();
   sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
   await tick();
-  for (const w of [0, 1]) { heroes.push(makeRunner(w)); await tick(); }
+  await getHero(who ? 1 : 0); await tick();
   foes = buildRivals(); foes.forEach(f => scene.add(f.root)); await tick();
   lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
   const road = (m, w) => { const g = new THREE.PlaneGeometry(w, CH, 1, 1), u = g.attributes.uv, t = m === MAT.road ? 4 : 1.6; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * w / t, u.getY(i) * CH / t); g.rotateX(-Math.PI / 2); g.translate(0, 0, -CH / 2); return [g, m]; };
   lib.road = [road(MAT.road, 17.8), road(MAT.road, 9), road(MAT.roadK, 8.8)]; lib.road.push(lib.road[1]);
   const hc = document.createElement('canvas'); hc.width = hc.height = 128; const x = hc.getContext('2d'), g = x.createRadialGradient(64, 64, 20, 64, 64, 62); g.addColorStop(0, 'rgba(255,190,70,.22)'); g.addColorStop(.62, 'rgba(255,190,70,.3)'); g.addColorStop(.76, 'rgba(255,226,150,1)'); g.addColorStop(.86, 'rgba(255,170,40,.5)'); g.addColorStop(1, 'rgba(255,170,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   const ht = new THREE.CanvasTexture(hc); halo = [new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.5, 1.2, .8) }), new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.1, .8, .45) })];
-  for (const h of heroes) { const t = h.torch = new THREE.Group(), c = new THREE.Mesh(new THREE.CylinderGeometry(.028, .02, .17, 10), new THREE.MeshBasicMaterial({ color: 0x15171a })), l = new THREE.Mesh(new THREE.CircleGeometry(.025, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 5.4, 4.2) })); c.rotation.x = -Math.PI / 2; l.position.z = -.087; l.rotation.y = Math.PI; t.add(c, l); t.position.set(0, -.08, -.03); t.rotation.x = -.9; t.visible = false; h.bones.haR.add(t); }
   await document.fonts.ready; await pieces(M);
 }
 
@@ -310,8 +316,8 @@ function animate(dt) {
   else if (st === 'end') s.arrived ? (s.speed > 1 ? POSE.run(pTarget, s.phase, .7, h.w) : POSE.cheer(pTarget, clock)) : s.speed > 1 ? POSE.run(pTarget, s.phase, .6, h.w) : POSE.idle(pTarget, clock);
   else if (s.stun > .15) POSE.fall(pTarget, clock); else if (s.slide > 0 && s.y < s.ground + .5) POSE.slide(pTarget); else if (s.y > s.ground + .12) POSE.jump(pTarget, s.vy / 9); else POSE.run(pTarget, s.phase, 1, h.w);
   const o = s.phase; s.phase += dt * (5.2 + s.speed * .62) * (s.speed > .3 ? 1 : 0); if (Math.floor(o / Math.PI) !== Math.floor(s.phase / Math.PI) && s.y <= s.ground + .02 && s.slide <= 0 && s.speed > 2) play('step');
-  const running = pTarget && st === 'run' && s.stun <= .15 && s.slide <= 0 && s.y <= s.ground + .12; s.blend = running ? Math.min(1, (s.blend ?? 0) + dt * 6) : 0; mixPose(h.pose, pTarget, running ? Math.max(k, s.blend) : k); applyPose(h, h.pose, s.roll);
-  h.root.position.set(s.x, s.y, -s.dist); h.root.rotation.y = s.roll * .9 + (st === 'menu' ? -.5 : 0); const b = clamp((s.n.list + s.n.off) / 14); h.bag.scale.setScalar(lerp(h.bag.scale.x, s.n.list + s.n.off ? .75 + b * .75 : .001, k)); h.bag.rotation.set(-h.bones.faL.rotation.x - h.bones.uaL.rotation.x + Math.sin(s.phase) * .3, 0, 0);
+  const running = pTarget && st === 'run' && s.stun <= .15 && s.slide <= 0 && s.y <= s.ground + .12; s.blend = running ? Math.min(1, (s.blend ?? 0) + dt * 6) : 0; mixPose(h.pose, pTarget, running ? Math.max(k, s.blend) : k); if (h.human) poseHuman(h, s.roll, s.speed > 1 && (running || st === 'end'), s.phase, dt); else applyPose(h, h.pose, s.roll);
+  h.root.position.set(s.x, s.y, -s.dist); h.root.rotation.y = s.roll * .9 + (st === 'menu' ? -.5 : 0); const b = clamp((s.n.list + s.n.off) / 14); h.bag.scale.setScalar(lerp(h.bag.scale.x, s.n.list + s.n.off ? .75 + b * .75 : .001, k)); if (!h.human) h.bag.rotation.set(-h.bones.faL.rotation.x - h.bones.uaL.rotation.x + Math.sin(s.phase) * .3, 0, 0);
   h.root.visible = !(st === 'run' && s.safe > 0 && s.stun <= 0 && (clock * 14 | 0) % 2);
 }
 // The part of the screen a panel leaves free: beside it on wide screens, above it on tall ones.
@@ -395,7 +401,9 @@ function step(dt) {
 
 /* ---------- screens ---------- */
 const show = id => { for (const s of document.querySelectorAll('.scr')) s.hidden = s.id !== id; $('hud').hidden = !(st === 'run' || st === 'pause' || (st === 'end' && !S.shown)); };
-function pickHero(i, focus) { who = i; store.set('who', i); if (hero) scene.remove(hero.root); hero = heroes[i]; scene.add(hero.root); for (const b of document.querySelectorAll('input[name=who]')) b.checked = +b.value === i; }
+function pickHero(i, focus) {
+  who = i; store.set('who', i); const swap = h => { if (who !== i || h === hero) return; if (hero) { scene.remove(hero.root); h.pose.set(hero.pose); } hero = h; scene.add(h.root); }; heroes[i] ? swap(heroes[i]) : getHero(i).then(swap);
+  for (const b of document.querySelectorAll('input[name=who]')) b.checked = +b.value === i; }
 const mapUi = () => {
   const open = !!store.get('menang', false); for (const b of document.querySelectorAll('input[name=map]')) { b.checked = b.value === M.id; if (b.value === 'sahur') b.disabled = !open; } $('locknote').hidden = open;
   $('lead').textContent = M.lead; $('clocklabel').textContent = M.clock; $('stops').replaceChildren(...M.stops.map(t => { const e = document.createElement('span'); e.textContent = t; return e; })); $('boardtitle').textContent = `Jumlah ${M.word}`;
@@ -404,7 +412,7 @@ const mapUi = () => {
 async function pickMap(id) {
   const m = MAPS[id]; if (m === M || swapping) return; swapping = true;
   if (!ready[id]) { done = 0; total = work(m); $('bar').style.width = 0; $('loadmsg').textContent = m.night ? 'Warung sahur lagi pasang tenda...' : 'Pedagang lagi buka lapak...'; $('load').hidden = false; await new Promise(r => setTimeout(r, 40)); }
-  try { await pieces(m); M = m; store.set('map', id); envs = lib.env?.[id] ?? []; glowP.visible = !m.night; heroes.forEach(h => { h.torch.visible = !!M.night; }); swapping = false; $('load').hidden = true; menu(); document.querySelector(`input[name=map][value=${id}]`).focus({ preventScroll: true }); }
+  try { await pieces(m); M = m; store.set('map', id); envs = lib.env?.[id] ?? []; glowP.visible = !m.night; heroes.forEach(h => { if (h) h.torch.visible = !!M.night; }); swapping = false; $('load').hidden = true; menu(); document.querySelector(`input[name=map][value=${id}]`).focus({ preventScroll: true }); }
   catch (e) { console.error(e); swapping = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Map gagal dimuat. Muat ulang halaman, lalu coba lagi.'; }
 }
 function menu() { st = 'menu'; tut = null; $('tip').hidden = true; $('nota').classList.remove('look'); music(false); reset(); tCam = 0; camP.set(0, 0, 0); S.look = null; mapUi(); show('menu'); camera(1); camP.copy(tmpV); $('play').focus({ preventScroll: true }); }
@@ -430,5 +438,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('load').hidden = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Memori grafik habis. Muat ulang halaman, lalu pilih grafik Ringan.'; });
 
 if (location.hostname === 'localhost') window.G = { pickMap, get tut() { return tut; }, get M() { return M; }, get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
-try { setShadow(); if (M.night) { total = 0; total = work(M) + 14; } await build(); envs = lib.env?.[M.id] ?? []; heroes.forEach(h => { h.torch.visible = !!M.night; }); pickHero(who ? 1 : 0); soundUi(); menu(); scene.matrixWorldAutoUpdate = false; $("load").hidden = true; requestAnimationFrame(frame); }
+try { setShadow(); if (M.night) { total = 0; total = work(M) + 14; } await build(); envs = lib.env?.[M.id] ?? []; heroes.forEach(h => { if (h) h.torch.visible = !!M.night; }); pickHero(who ? 1 : 0); soundUi(); menu(); scene.matrixWorldAutoUpdate = false; $("load").hidden = true; requestAnimationFrame(frame); }
 catch (e) { console.error(e); $('load').classList.add('err'); $('loadmsg').textContent = 'Game gagal dimuat. Periksa koneksi, lalu muat ulang halaman.'; }
