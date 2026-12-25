@@ -64,6 +64,13 @@ function texSet(n, strength, fn) {
   return { map: canvasTex(c1, true), normalMap: canvasTex(c2), roughnessMap: canvasTex(c3) };
 }
 
+// Photographed surfaces from Poly Haven (CC0). Slow phones get a small colour map only; a failed download falls back to texSet.
+const photo = name => {
+  const get = (f, srgb) => new THREE.TextureLoader().loadAsync(new URL(`../aset/permukaan/${f}.webp`, import.meta.url).href).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = LITE ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; });
+  const all = LITE ? get(name + '-k', true).then(map => ({ map })) : Promise.all([get(name, true), get(name + '-n')]).then(([map, normalMap]) => ({ map, normalMap, roughness: .86 }));
+  return Promise.race([all, new Promise((_, no) => setTimeout(no, 12000, Error('terlalu lama')))]).catch(e => { console.warn('Tekstur gagal dimuat', name, e); });
+};
+
 /* ---------- material factory: adds sun-scattered fog, rim light and backlit cloth ---------- */
 const FOG_GLSL = `
 uniform vec3 uSunDir,uSunCol,uFogCol;uniform float uFogDen;
@@ -110,9 +117,10 @@ const surface = ({ roughness, metalness, envMapIntensity, normalScale, roughness
   : new THREE.MeshStandardMaterial(Object.fromEntries(Object.entries({ vertexColors: true, roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }).filter(e => e[1] !== undefined))), { ...p, lit: 1 });
 export const MAT = {};
 export const skinMat = (map, normalMap) => surface({ map, normalMap: normalMap ?? undefined, vertexColors: false, roughness: .95, envMapIntensity: .8 }, { rim: .07 });
-export const TILE = { plaster: 3, roof: 1.6, metal: 1.4, wood: 1.1, fabric: .8, paving: 1.6, asphalt: 4, concrete: 3 };
+export const TILE = { plaster: 3, roof: 3.2, metal: 1.4, wood: 1.1, fabric: .8, paving: 2, aspal: 4, concrete: 3 };
 
 export async function makeMaterials(step) {
+  const shots = ['aspal', 'paving', 'dinding', 'genteng'].map(photo);
   const n = new Uint8Array(512 * 512 * 4);
   for (let y = 0, i = 0; y < 512; y++) for (let x = 0; x < 512; x++, i += 4) {
     n[i] = fbm(x / 64, y / 64, 8, 6, 3) * 255; n[i + 1] = fbm(x / 32, y / 32, 16, 5, 11) * 255; n[i + 2] = fbm(x / 128, y / 128, 4, 7, 23) * 255; n[i + 3] = 255;
@@ -121,21 +129,21 @@ export async function makeMaterials(step) {
   await step();
   const std = surface;
 
-  const asphalt = texSet(1024, 5, (u, v) => {
+  const asphalt = await shots[0] ?? texSet(1024, 5, (u, v) => {
     const g = h2(u * 1024 | 0, v * 1024 | 0, 9), a = fbm(u * 128, v * 128, 128, 2, 4), b = fbm(u * 6, v * 6, 6, 3, 8);
     const crack = Math.abs(fbm(u * 5, v * 5, 5, 4, 31) - .49), c = crack < .006 ? 1 : 0, st = g > .9 ? .13 : 0;
     const l = .235 + (a - .48) * .2 + (b - .48) * .16 + st - c * .12; return [l * 1.02, l, l * .98, a * .7 + g * .35 - c * .7, .78 + b * .2];
   }); await step();
-  const paving = texSet(512, 7, (u, v) => {
+  const paving = await shots[1] ?? texSet(512, 7, (u, v) => {
     const row = v * 8 | 0, x = u * 4 + (row & 1) * .5, bx = x - Math.floor(x), by = v * 8 % 1, e = Math.min(bx * 2, 2 - bx * 2, by, 1 - by), j = smooth(.03, .12, e);
     const t = h2(Math.floor(x) & 3, row, 5), nn = fbm(u * 32, v * 32, 32, 4, 2), l = (.44 + t * .13 + (nn - .5) * .24) * lerp(.42, 1, j);
     return [l * 1.06, l * .97, l * .88, j * .9 + nn * .3, .72 + nn * .25];
   }); await step();
-  const plaster = texSet(512, 3, (u, v) => {
+  const plaster = await shots[2] ?? texSet(512, 3, (u, v) => {
     const a = fbm(u * 8, v * 8, 8, 6, 14), b = fbm(u * 24, v * 3, 24, 4, 19), g = smooth(.5, .85, b) * .12, l = .92 - g + (a - .5) * .2;
     return [l, l * .985, l * .955, a * .8, .82 + a * .15];
   }); await step();
-  const roof = texSet(512, 9, (u, v) => {
+  const roof = await shots[3] ?? texSet(512, 9, (u, v) => {
     const row = v * 6, r = row | 0, f = row % 1, x = u * 6 + (r & 1) * .5, c = x % 1, curve = Math.sin(c * Math.PI), t = h2(Math.floor(x) % 6, r, 3), nn = fbm(u * 24, v * 24, 24, 4, 6);
     const l = (.62 + t * .25 + (nn - .5) * .35) * lerp(.5, 1, smooth(0, .18, f)) * (.75 + .25 * curve); return [l, l, l, curve * .7 + f * .8, .75 + nn * .2];
   }); await step();
@@ -152,7 +160,7 @@ export async function makeMaterials(step) {
   }); await step();
 
   Object.assign(MAT, {
-    road: std({ ...asphalt, vertexColors: false, normalScale: new THREE.Vector2(.8, .8) }, { road: 1 }),
+    road: std({ ...asphalt, vertexColors: false, normalScale: new THREE.Vector2(1, 1).multiplyScalar(asphalt.roughness ? 2.4 : .8) }, { road: 1 }), aspal: std({ ...asphalt }),
     roadK: std({ ...paving, vertexColors: false }, { road: .8 }),
     paving: std({ ...paving }), plaster: std({ ...plaster }), roof: std({ ...roof }),
     metal: std({ ...metal, metalness: .55 }), wood: std({ ...wood }),
@@ -172,7 +180,7 @@ export async function makeMaterials(step) {
   [['#8a98a8', '#22323f', 0], ['#cbb9a2', '#2b3238', 1], ['#4a5866', '#16242e', 2]].forEach(([wall, gl, kind], q) => {
     const N = 1024, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return [c, c.getContext('2d')]; };
     const [a, A] = mk(), [e, E] = mk(), [r, Rr] = mk();
-    A.fillStyle = wall; A.fillRect(0, 0, N, N); E.fillStyle = '#000'; E.fillRect(0, 0, N, N); Rr.fillStyle = 'rgb(255,190,20)'; Rr.fillRect(0, 0, N, N);
+    A.fillStyle = wall; A.fillRect(0, 0, N, N); A.globalCompositeOperation = 'multiply'; for (let i = 0; i < 9; i++) A.drawImage(plaster.map.image, i % 3 * N / 3, (i / 3 | 0) * N / 3, N / 3 + 1, N / 3 + 1); A.globalCompositeOperation = 'source-over'; E.fillStyle = '#000'; E.fillRect(0, 0, N, N); Rr.fillStyle = 'rgb(255,190,20)'; Rr.fillRect(0, 0, N, N);
     const cols = kind === 1 ? 10 : 12, rows = 12, cw = N / cols, rh = N / rows;
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       const mx = kind === 1 ? cw * .2 : 5, my = kind === 0 ? rh * .24 : kind === 1 ? rh * .22 : 4, X = x * cw + mx, Y = y * rh + my, W = cw - mx * 2, HH = rh - my * 2;

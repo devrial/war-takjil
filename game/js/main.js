@@ -80,7 +80,7 @@ async function build() {
   await getHero(who ? 1 : 0); await tick();
   foes = await cast; foes.forEach(f => scene.add(f.root)); await tick();
   lib.marks = laneMarks(); home = homeEnd(rng(9), Q.dens); home.position.z = -GOAL; await tick();
-  const road = (m, w) => { const g = new THREE.PlaneGeometry(w, CH, 1, 1), u = g.attributes.uv, t = m === MAT.road ? 4 : 1.6; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * w / t, u.getY(i) * CH / t); g.rotateX(-Math.PI / 2); g.translate(0, 0, -CH / 2); return [g, m]; };
+  const road = (m, w) => { const g = new THREE.PlaneGeometry(w, CH, 1, 1), u = g.attributes.uv, t = m === MAT.road ? 4 : 2; for (let i = 0; i < 4; i++) u.setXY(i, u.getX(i) * w / t, u.getY(i) * CH / t); g.rotateX(-Math.PI / 2); g.translate(0, 0, -CH / 2); return [g, m]; };
   lib.road = [road(MAT.road, 17.8), road(MAT.road, 9), road(MAT.roadK, 8.8)]; lib.road.push(lib.road[1]);
   const hc = document.createElement('canvas'); hc.width = hc.height = 128; const x = hc.getContext('2d'), g = x.createRadialGradient(64, 64, 20, 64, 64, 62); g.addColorStop(0, 'rgba(255,190,70,.22)'); g.addColorStop(.62, 'rgba(255,190,70,.3)'); g.addColorStop(.76, 'rgba(255,226,150,1)'); g.addColorStop(.86, 'rgba(255,170,40,.5)'); g.addColorStop(1, 'rgba(255,170,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   const ht = new THREE.CanvasTexture(hc); halo = [new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.5, 1.2, .8) }), new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(1.1, .8, .45) })];
