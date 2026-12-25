@@ -264,12 +264,15 @@ export class Post {
       void main(){vec3 c=vec3(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){float w=(x==0?2.:1.)*(y==0?2.:1.);c+=texture2D(t,v+vec2(x,y)*px).rgb*w;}gl_FragColor=vec4(c/16.*.85+texture2D(b,v).rgb,1.);}`);
     this.rays = M({ t: t(), sun: { value: new THREE.Vector2() }, k: { value: 1 } }, `uniform sampler2D t;uniform vec2 sun;uniform float k;
       void main(){vec2 d=(sun-v)/26.*.85;float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);vec2 p=v+d*j;vec3 c=vec3(0.);float w=1.;for(int i=0;i<26;i++){c+=min(texture2D(t,p).rgb,vec3(3.))*w;w*=.955;p+=d;}gl_FragColor=vec4(c/26.*k,1.);}`);
-    this.fin = M({ t: t(), bl: t(), ry: t(), blur: { value: 0 }, time: U.uTime, asp: { value: 1 }, ce: { value: new THREE.Vector2(.5, .56) }, dusk: { value: 0 }, hit: { value: 0 } }, `uniform sampler2D t,bl,ry;uniform float blur,time,asp,dusk,hit;uniform vec2 ce;
+    this.fin = M({ t: t(), bl: t(), ry: t(), blur: { value: 0 }, time: U.uTime, asp: { value: 1 }, ce: { value: new THREE.Vector2(.5, .56) }, dusk: { value: 0 }, hit: { value: 0 }, aa: { value: 0 }, px: { value: new THREE.Vector2() } }, `uniform sampler2D t,bl,ry;uniform float blur,time,asp,dusk,hit,aa;uniform vec2 ce,px;
+      vec3 q(vec2 p){vec3 c=texture2D(t,p).rgb;return c/(1.+max(c.r,max(c.g,c.b)));}
+      vec3 edge(){const vec3 L=vec3(.3,.59,.11);vec3 m=q(v),A=q(v+vec2(-.75,-.75)*px),B=q(v+vec2(.75,-.75)*px),C=q(v+vec2(-.75,.75)*px),D=q(v+vec2(.75,.75)*px),s=m-(A+B+C+D)*.25;float a=dot(A,L),b=dot(B,L),c=dot(C,L),d=dot(D,L),e=dot(m,L),lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d)));
+        if(hi-lo>max(.02,hi*.09)){vec2 g=vec2(c+d-a-b,a+c-b-d);g=clamp(g/(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.002)),-6.,6.)*px;vec3 n=.5*(q(v-g/6.)+q(v+g/6.)),w=n*.5+.25*(q(v-g*.5)+q(v+g*.5));float k=dot(w,L);m=(k<lo||k>hi)?n:w;}m=clamp(m+clamp(s*.9,-.09,.09),0.,.995);return m/max(1.-max(m.r,max(m.g,m.b)),.004);}
       vec3 aces(vec3 x){x*=.62;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
       void main(){vec2 o=v-ce;float e=length(o*vec2(1.,.72));vec3 c;
         float a=blur*smoothstep(.2,.62,e);
         if(a>.002){float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;c=vec3(0.);for(int i=0;i<12;i++){float s=(float(i)+j)/12.;c+=min(texture2D(t,v-o*a*s).rgb,vec3(14.));}c/=12.;}
-        else c=texture2D(t,v).rgb;
+        else c=aa>.5?edge():texture2D(t,v).rgb;
         c+=texture2D(bl,v).rgb*.13+texture2D(ry,v).rgb*.34;
         c*=1.-.42*smoothstep(.35,.95,length(o*vec2(.95,1.05)));
         c=aces(c*mix(1.12,1.4,dusk));float l=dot(c,vec3(.2126,.7152,.0722));
@@ -285,7 +288,7 @@ export class Post {
     const o = { type: THREE.HalfFloatType, depthBuffer: false }; this.w = w; this.h = h;
     this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: msaa }); this.mip = [];
     for (let i = 1; i <= 6; i++) this.mip.push(new THREE.WebGLRenderTarget(Math.max(2, w >> i), Math.max(2, h >> i), o));
-    this.ups = this.mip.slice(0, 5).map(m => m.clone()); this.ryT = new THREE.WebGLRenderTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), o); this.fin.uniforms.asp.value = w / h;
+    this.ups = this.mip.slice(0, 5).map(m => m.clone()); this.ryT = new THREE.WebGLRenderTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), o); this.fin.uniforms.asp.value = w / h; this.fin.uniforms.aa.value = msaa ? 0 : 1; this.fin.uniforms.px.value.set(1 / w, 1 / h);
   }
   pass(m, to) { this.q.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
   render(scene, cam, { blur = 0, rays = true, dusk = 0, hit = 0 }) {

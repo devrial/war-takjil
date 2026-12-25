@@ -20,10 +20,12 @@ const QUAL = {
 };
 let mode = store.get('gfx', 'auto'), Q, scale = 1, renderer;
 const weak = () => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return /intel|swiftshader|basic render|radeon\(tm\) graphics/i.test(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)); };
-const quality = () => QUAL[mode === 'auto' ? (touch ? 'ringan' : weak() ? 'sedang' : 'tinggi') : mode] ?? QUAL.sedang;
+// Built-in GPUs cannot fill a full screen at 60 fps: same effects, fewer pixels, edges smoothed in the final pass instead of MSAA.
+const LEAN = { msaa: 0, shadow: 1024, dens: .7 }, BUDGET = 0.85e6;
+const quality = () => { const k = mode === 'auto' ? (touch ? 'ringan' : weak() ? 'sedang' : 'tinggi') : mode, q = QUAL[k] ?? QUAL.sedang; return weak() && !touch ? { ...q, ...LEAN, dens: Math.min(q.dens, LEAN.dens) } : q; };
 try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: false, powerPreference: 'high-performance', stencil: false }); }
 catch { $('load').classList.add('err'); $('loadmsg').textContent = 'Browser ini tidak bisa menjalankan grafik 3D (WebGL 2). Coba aktifkan akselerasi hardware atau pakai browser lain.'; throw new Error('WebGL tidak tersedia'); }
-Q = quality(); if (mode === 'auto' && weak()) scale = .84; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
+Q = quality(); renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .1, 620); cam.layers.enable(1); cam.layers.enable(2);
 // layers: 0 shared, 1 main view only, 2 street seen by the main view, 3 low-detail street for shadows and reflections
 const shCam = new THREE.PerspectiveCamera(1, 1, .01, .02), shRT = new THREE.WebGLRenderTarget(2, 2); shCam.layers.enable(3); shCam.position.y = -500;
@@ -33,7 +35,7 @@ sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -26, right: 26, 
 scene.add(sun, sun.target, hemi, fill, fill.target, glowP); fill.position.set(-.4, .8, 1);
 
 function resize() {
-  const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio || 1, Q.max) * scale; renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * r | 0), Math.max(2, h * r | 0), false);
+  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, Q.max), r = d * scale * (weak() && !touch ? Math.min(1, Math.sqrt(BUDGET / (w * h * d * d))) : 1); renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * r | 0), Math.max(2, h * r | 0), false);
   const s = renderer.getSize(new THREE.Vector2()); post.size(s.x, s.y, Q.msaa); if (Q.refl) mirror.size(s.x * Q.refl, s.y * Q.refl); cam.aspect = w / h; cam.updateProjectionMatrix();
 }
 
@@ -275,11 +277,20 @@ function draw() {
 let marks; function alerts() { marks ??= foes.map(() => { const t = tag('AWAS!', '#b3201b', '#ffffff'); t.scale.set(1.15, .43, 1); scene.add(t); return t; }); foes.forEach((f, i) => { marks[i].visible = f.root.visible && f.tele > 0; marks[i].position.set(f.x, f.y + 2.25, -f.d); }); }
 
 /* ---------- adaptive resolution ---------- */
-let fT = 0, fN = 0; function adapt(ms) { if (mode !== 'auto' || document.hidden) return; fT += ms; if (++fN < 50) return; const a = fT / fN; fT = fN = 0; if (a > 20 && scale > .6) { scale = Math.max(.6, scale * .84); resize(); } else if (a > 26 && Q.refl) { Q = { ...Q, refl: 0, msaa: 2, rays: false, shadow: 1024 }; setShadow(); resize(); } else if (a > 30 && Q.ahead > 3) Q = { ...Q, ahead: 3 }; }
+// Runs in every graphics mode. A step that does not make frames shorter is undone for a while, so a slow display or CPU never costs sharpness.
+let fr = [], tried = null, rest = 0; const tuned = () => { fr = []; tried = null; rest = 0; };
+function adapt(ms) {
+  if (document.hidden || ms > 900 || performance.now() < rest) return; fr.push(ms); if (fr.length < 45) return;
+  const a = fr.sort((x, y) => x - y).slice(0, 41).reduce((x, y) => x + y) / 41; fr = [];
+  if (tried && a > tried.a * .97) { Q = tried.Q; scale = tried.scale; tried = null; rest = performance.now() + 25000; setShadow(); resize(); return; }
+  tried = null; if (a < 17.7) return; const was = { a, Q, scale };
+  if (Q.msaa && !touch) Q = { ...Q, msaa: 0, shadow: 1024 }; else if (scale > .72) scale = Math.max(.7, scale * .88); else if (mode === 'auto' && Q.refl) Q = { ...Q, refl: 0, rays: false }; else if (mode === 'auto' && Q.ahead > 3) Q = { ...Q, ahead: 3 }; else return;
+  tried = was; if (was.Q.shadow !== Q.shadow) setShadow(); resize();
+}
 const setShadow = () => { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; };
 
 let last = 0; function frame(now) {
-  requestAnimationFrame(frame); const raw = now - last, dt = Math.min(.05, raw / 1000 || .016); last = now; if (st === 'pause') return; step(dt); draw(); if (raw < 200) adapt(raw);
+  requestAnimationFrame(frame); const raw = now - last, dt = Math.min(.05, raw / 1000 || .016); last = now; if (st === 'pause') return; step(dt); draw(); adapt(raw);
 }
 function step(dt) {
   clock += dt; U.uTime.value = clock; if (st === 'run') { run(dt); drawHud(); }
@@ -306,7 +317,7 @@ const soundUi = () => { for (const b of document.querySelectorAll('.snd')) { b.s
 for (const b of document.querySelectorAll('.snd')) b.onclick = () => { sound = !sound; store.set('sound', sound); soundUi(); };
 for (const b of document.querySelectorAll('input[name=who]')) b.onchange = () => pickHero(+b.value);
 $('play').onclick = start; $('again').onclick = start; $('change').onclick = menu; $('pausebtn').onclick = pause; $('resume').onclick = resume; $('restart').onclick = start; $('quit').onclick = () => { hold(false); menu(); };
-$('gfx').value = mode; $('gfx').onchange = e => { mode = e.target.value; store.set('gfx', mode); Q = quality(); scale = mode === 'auto' && weak() ? .84 : 1; setShadow(); resize(); };
+$('gfx').value = mode; $('gfx').onchange = e => { mode = e.target.value; store.set('gfx', mode); Q = quality(); scale = 1; tuned(); setShadow(); resize(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', () => pause()); addEventListener('resize', resize);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('load').hidden = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Memori grafik habis. Muat ulang halaman, lalu pilih grafik Ringan.'; });
 
