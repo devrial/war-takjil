@@ -58,7 +58,7 @@ export function updateRivals(foes, dt, ctx) {
 export function animateRivals(foes, dt, clock, run) {
   for (const r of foes) {
     if (!run) r.v = Math.max(0, r.v - 9 * dt), r.d += r.v * dt; r.phase += dt * (5.2 + r.v * .62) * (r.v > .4 ? 1 : 0); const t = r.tmp;
-    if (r.v < .8) POSE.idle(t, clock + r.phase); else if (r.stun > .15) POSE.fall(t, clock); else if (r.slide > 0 && r.y < .3) POSE.slide(t); else if (r.vy !== 0) POSE.jump(t, r.vy / 9); else POSE.run(t, r.phase);
+    if (r.v < .8) POSE.idle(t, clock + r.phase); else if (r.stun > .15) POSE.fall(t, clock); else if (r.slide > 0 && r.y < .3) POSE.slide(t); else if (r.vy !== 0) POSE.jump(t, r.vy / 9); else POSE.run(t, r.phase, 1, r.w);
     mixPose(r.pose, t, r.vy === 0 && r.stun <= 0 && r.slide <= 0 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 16)); applyPose(r, r.pose, r.roll); r.root.position.set(r.x, r.y, -r.d); r.root.rotation.y = r.roll * .9;
     r.bag.scale.setScalar(lerp(r.bag.scale.x, r.n ? .7 + Math.min(r.n, 20) * .035 : .001, .2)); r.bag.rotation.set(-r.bones.faL.rotation.x - r.bones.uaL.rotation.x + Math.sin(r.phase) * .3, 0, 0);
   }

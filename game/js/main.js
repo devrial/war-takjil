@@ -172,11 +172,48 @@ function spawnRow(z) {
   return z + gap;
 }
 
+/* ---------- first run: five short lessons ---------- */
+// The street stops in front of each lesson until the player makes the right move. Time and rivals wait until the end.
+let tut = null; const KEYS = touch ? { left: 'Usap ke kiri', right: 'Usap ke kanan', up: 'Usap ke atas', down: 'Usap ke bawah', side: 'Usap ke kiri atau kanan' } : { left: 'Tekan panah kiri', right: 'Tekan panah kanan', up: 'Tekan panah atas', down: 'Tekan panah bawah', side: 'Tekan panah kiri atau kanan' };
+const LESSON = [
+  { z: 34, gap: 10, does: 'side', text: 'Ada angkot di depan. Pindah jalur biar ga nabrak.', put: z => addObj(obst, { id: 'angkot', lane: 0, z }, lib.obst.angkot) },
+  { z: 60, gap: 4.2, does: 'up', text: 'Rintangan rendah dilompati.', put: z => { for (const l of [-1, 0, 1]) addObj(obst, { id: 'barrier', lane: l, z }, lib.obst.barrier); } },
+  { z: 84, gap: 4.2, does: 'down', text: 'Spanduk dilewati dari bawah.', put: z => { for (const l of [-1, 0, 1]) addObj(obst, { id: 'spanduk', lane: l, z }, lib.obst.spanduk); } },
+  { z: 108, gap: 9, does: 'food', text: 'Yang bercahaya kuning itu pesanan di nota. Ambil itu dulu, uangnya terbatas.', put: (z, l) => putItem(S.order[0].id, l, z) },
+  { z: 128, gap: 0, does: 'foe', text: 'Senggol Pak Sarung. Belanjaannya jatuh, dan jadi gratis buat lu.', put: () => { } },
+];
+const needLesson = again => M === MAPS.sore && !store.get('latih', false) && (again === true || !store.get('menang', false));
+function teachStart() { tut = { i: -1, hold: false, lane: 0 }; S.next = 1e9; for (const f of foes) f.d = -90; teachNext(); }
+function teachNext() {
+  tut.hold = false; $('tip').hidden = true; $('nota').classList.remove('look'); const l = LESSON[++tut.i]; if (!l) return teachEnd(true);
+  tut.lane = l.does === 'food' ? (S.lane > 0 ? 0 : S.lane + 1) : S.lane > 0 ? 0 : S.lane + 1; l.put(l.z, tut.lane);
+}
+function teachEnd(done) {
+  tut = null; $('tip').hidden = true; $('nota').classList.remove('look'); store.set('latih', true);
+  foes.forEach((f, i) => { if (f.d < S.dist - 24) { f.d = S.dist - 9 - i * 4; f.lane = [0, 1, -1, 0][i]; f.x = f.lane * LANE; } f.v = S.speed; f.cool = 8 + i * 3; });
+  if (!done) for (const o of [...obst]) { scene.remove(o.g); obst.delete(o); }
+  S.next = S.dist + 48; S.block = [-1, -1, -1]; S.time = LIMIT; clearTimeout(sayT); setTimeout(() => { if (st === 'run') say('Waktunya jalan! Pulang sebelum maghrib', 'good'); }, done ? 1500 : 0);
+}
+const wants = () => { const d = LESSON[tut.i].does; return d === 'food' || d === 'foe' ? (tut.lane > S.lane ? 'right' : 'left') : d; };
+function teach(dt) {
+  const l = LESSON[tut.i], left = l.z - l.gap - S.dist;
+  if (l.does === 'foe') { const f = foes[0]; f.lane = tut.lane; f.x = f.lane * LANE; f.y = f.vy = 0; f.stun = f.firm = f.slide = 0; f.n = Math.max(f.n, 2); f.v = tut.hold ? 0 : S.speed; f.d = S.dist + 1.55 - Math.max(0, left) * .8; }
+  if (l.does === 'food' && S.lane === tut.lane) { if (S.dist > l.z + 1) teachNext(); return false; }
+  if (tut.hold || left > 0) return tut.hold;
+  const w = wants(); tut.hold = true; S.stun = S.slide = 0; $('tipkey').textContent = KEYS[w]; $('tiptext').textContent = l.text; $('tipno').textContent = `Latihan ${tut.i + 1} dari ${LESSON.length}`; $('tip').dataset.dir = w; $('tip').hidden = false; $('say').className = ''; if (l.does === 'food') $('nota').classList.add('look'); play('tick'); return true;
+}
+// During a lesson only the move being taught does anything.
+function lessonMove(k) {
+  if (!tut) return true; const w = wants(), side = k === 'left' || k === 'right'; if (!tut.hold || !(w === 'side' ? side : w === k)) return false;
+  const d = LESSON[tut.i].does; if (d === 'side' && Math.abs(S.lane + (k === 'left' ? -1 : 1)) > 1) return false;
+  if (d === 'food') { tut.hold = false; $('tip').hidden = true; } else setTimeout(() => tut && teachNext()); return true;
+}
+
 /* ---------- controls ---------- */
 const act = {
-  left: () => shift(-1), right: () => shift(1),
-  up() { if (st !== 'run' || S.stun > .45) return; if (S.y <= S.ground + .05 || S.air < .09) { S.vy = 9.4; S.y = Math.max(S.y, S.ground) + .02; S.slide = 0; S.air = 1; play('jump'); } else S.buf = .16; },
-  down() { if (st !== 'run' || S.stun > .45) return; if (S.y > S.ground + .1) S.vy = -17; S.slide = .78; play('slide'); }
+  left: () => lessonMove('left') && shift(-1), right: () => lessonMove('right') && shift(1),
+  up() { if (st !== 'run' || S.stun > .45 || !lessonMove('up')) return; if (S.y <= S.ground + .05 || S.air < .09) { S.vy = 9.4; S.y = Math.max(S.y, S.ground) + .02; S.slide = 0; S.air = 1; play('jump'); } else S.buf = .16; },
+  down() { if (st !== 'run' || S.stun > .45 || !lessonMove('down')) return; if (S.y > S.ground + .1) S.vy = -17; S.slide = .78; play('slide'); }
 };
 function shift(d) { if (st !== 'run') return; const l = clamp(S.lane + d, -1, 1); if (l === S.lane) return; S.prev = S.lane; S.lane = l; play('lane'); const r = foes.find(f => f.lane === l && f.stun <= 0 && f.firm <= 0 && Math.abs(f.d - S.dist) < 1.7 && Math.abs(f.y - S.y) < 1); if (r) knock(r); }
 addEventListener('keydown', e => {
@@ -250,7 +287,7 @@ function burst(p, col, n) { const c = new THREE.Color(col).multiplyScalar(2.4), 
 /* ---------- update ---------- */
 const platAt = (x, d) => { let h = 0; for (const o of obst) if (OBST[o.id].plat && Math.abs(o.g.position.x - x) < 1.15) h = Math.max(h, platH(o.z - d)); return h; };
 function run(dt) {
-  const s = S; s.time -= dt; const top = lerp(13.5, 18.5, clamp(s.dist / (GOAL * .8))); s.speed += clamp(top - s.speed, -30 * dt, (s.stun > 0 ? 1 : 9) * dt); s.stun -= dt; s.safe -= dt; s.slide -= dt; s.dist += s.speed * dt;
+  const s = S; if (tut && teach(dt)) return; if (!tut) s.time -= dt; const top = tut ? 10.5 : lerp(13.5, 18.5, clamp(s.dist / (GOAL * .8))); s.speed += clamp(top - s.speed, -30 * dt, (s.stun > 0 ? 1 : 9) * dt); s.stun -= dt; s.safe -= dt; s.slide -= dt; s.dist += s.speed * dt;
   const px = s.x; s.x += (s.lane * LANE - s.x) * (1 - Math.exp(-13 * dt)); s.roll = lerp(s.roll, clamp((s.x - px) / dt * -.035, -.32, .32), 1 - Math.exp(-12 * dt));
   const g = platAt(s.x, s.dist); if (s.y <= s.ground + .03 && s.vy <= 0 && g > s.ground - .4 && g - s.y < .75) { s.y = g; s.vy = 0; } s.ground = g > s.y + .75 ? 0 : g;
   if (s.y > s.ground + .001 || s.vy > 0) { s.vy -= 27 * dt; s.y += s.vy * dt; s.air += dt; if (s.y <= s.ground) { s.y = s.ground; s.vy = 0; s.air = 0; s.land = 1; play('step'); if (s.buf > 0) { s.buf = 0; act.up(); } } } else s.air = 0; s.buf = (s.buf ?? 0) - dt;
@@ -262,7 +299,7 @@ function run(dt) {
     if (t.plat) { const lz = o.z - s.dist; if (dx < 1.45 && lz < 3 && lz > -8 && s.y < 1) hit(o); continue; }
     if (dz > t.d + .25 || dx > 1.2) continue; const y = s.y; if (t.h ? y < t.h - .28 : t.slide ? !slide : y < (t.top ?? 9)) { hit(o); break; }
   }
-  updateRivals(foes, dt, { s, items, obst, top, goal: GOAL, take: foeTake, shove: shoved, warn: () => play('tick') });
+  if (!tut) updateRivals(foes, dt, { s, items, obst, top, goal: GOAL, take: foeTake, shove: shoved, warn: () => play('tick') });
   for (const o of items) if (o.hot && !o.told && o.z - s.dist < 62) { o.told = 1; play('horn'); say(`Sisa 1 ${itemName(o.id)}! Rebut!`, 'war'); }
   for (const o of items) { if (o.z < s.dist - 5) { dropItem(o); continue; } if (Math.abs(o.z - s.dist) < .95 && Math.abs(o.lane * LANE - s.x) < 1.05 && Math.abs(o.y - .1 - (s.y + (slide ? .45 : .95))) < 1.15) take(o); }
   const z = segOf(s.dist / CH | 0); if (z !== s.zone) { if (s.zone !== undefined) say(M.enter[z]); s.zone = z; }
@@ -270,8 +307,8 @@ function run(dt) {
 }
 function animate(dt) {
   const s = S, h = hero, k = 1 - Math.exp(-dt * 16); if (st === 'menu') POSE.idle(pTarget, clock);
-  else if (st === 'end') s.arrived ? (s.speed > 1 ? POSE.run(pTarget, s.phase, .7) : POSE.cheer(pTarget, clock)) : s.speed > 1 ? POSE.run(pTarget, s.phase, .6) : POSE.idle(pTarget, clock);
-  else if (s.stun > .15) POSE.fall(pTarget, clock); else if (s.slide > 0 && s.y < s.ground + .5) POSE.slide(pTarget); else if (s.y > s.ground + .12) POSE.jump(pTarget, s.vy / 9); else POSE.run(pTarget, s.phase);
+  else if (st === 'end') s.arrived ? (s.speed > 1 ? POSE.run(pTarget, s.phase, .7, h.w) : POSE.cheer(pTarget, clock)) : s.speed > 1 ? POSE.run(pTarget, s.phase, .6, h.w) : POSE.idle(pTarget, clock);
+  else if (s.stun > .15) POSE.fall(pTarget, clock); else if (s.slide > 0 && s.y < s.ground + .5) POSE.slide(pTarget); else if (s.y > s.ground + .12) POSE.jump(pTarget, s.vy / 9); else POSE.run(pTarget, s.phase, 1, h.w);
   const o = s.phase; s.phase += dt * (5.2 + s.speed * .62) * (s.speed > .3 ? 1 : 0); if (Math.floor(o / Math.PI) !== Math.floor(s.phase / Math.PI) && s.y <= s.ground + .02 && s.slide <= 0 && s.speed > 2) play('step');
   const running = pTarget && st === 'run' && s.stun <= .15 && s.slide <= 0 && s.y <= s.ground + .12; s.blend = running ? Math.min(1, (s.blend ?? 0) + dt * 6) : 0; mixPose(h.pose, pTarget, running ? Math.max(k, s.blend) : k); applyPose(h, h.pose, s.roll);
   h.root.position.set(s.x, s.y, -s.dist); h.root.rotation.y = s.roll * .9 + (st === 'menu' ? -.5 : 0); const b = clamp((s.n.list + s.n.off) / 14); h.bag.scale.setScalar(lerp(h.bag.scale.x, s.n.list + s.n.off ? .75 + b * .75 : .001, k)); h.bag.rotation.set(-h.bones.faL.rotation.x - h.bones.uaL.rotation.x + Math.sin(s.phase) * .3, 0, 0);
@@ -320,7 +357,7 @@ function draw() {
   scene.updateMatrixWorld(); // once per frame, not once per pass
   renderer.info.reset(); if (LITE) { renderer.setRenderTarget(null); renderer.render(scene, cam); return; }
   renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shRT); renderer.render(scene, shCam); U.uReflOn.value = Q.refl ? 1 : 0; if (Q.refl) mirror.render(scene, cam);
-  const sp = st === 'run' ? clamp((S.speed - 7) / 11) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp * .115, rays: Q.rays, dusk: night, hit: S.hitFx });
+  const sp = st === 'run' && !tut?.hold ? clamp((S.speed - 7) / 11) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp * .115, rays: Q.rays, dusk: night, hit: S.hitFx });
 }
 
 let marks; function alerts() { marks ??= foes.map(() => { const t = tag('AWAS!', '#b3201b', '#ffffff'); t.scale.set(1.15, .43, 1); scene.add(t); return t; }); foes.forEach((f, i) => { marks[i].visible = f.root.visible && f.tele > 0; marks[i].position.set(f.x, f.y + 2.25, -f.d); }); }
@@ -353,7 +390,7 @@ let last = 0; function frame(now) {
 function step(dt) {
   clock += dt; U.uTime.value = clock; if (st === 'run') { run(dt); drawHud(); }
   if (st === 'end') { S.endT += dt; const stop = S.arrived ? GOAL + 1.2 : 1e9; S.speed = S.arrived ? Math.min(S.speed, Math.max(0, (stop - S.dist) * 2.2)) : Math.max(0, S.speed - dt * 9); S.x = lerp(S.x, S.arrived ? 0 : S.x, dt * 4); S.dist += S.speed * dt; S.y = Math.max(0, S.y - dt * 6); S.roll *= .9; stream(Math.min(S.dist, GOAL)); if (!S.shown && S.endT > (S.arrived ? 2.6 : 2.2)) { S.shown = 1; result(); } }
-  animate(dt); const on = st !== 'menu'; for (const f of foes) f.root.visible = on && !(st === 'end' && S.arrived) && f.d < S.dist + 34 && f.d > S.dist - (Math.abs(f.x - S.x) < 1.4 ? 1 : 2.4); if (on) animateRivals(foes, dt, clock, st === 'run'); alerts(); camera(dt); world(dt);
+  animate(tut?.hold ? 0 : dt); const on = st !== 'menu'; for (const f of foes) f.root.visible = on && !(st === 'end' && S.arrived) && f.d < S.dist + 34 && f.d > S.dist - (Math.abs(f.x - S.x) < 1.4 ? 1 : 2.4); if (on) animateRivals(foes, dt, clock, st === 'run'); alerts(); camera(dt); world(dt);
 }
 
 /* ---------- screens ---------- */
@@ -370,8 +407,8 @@ async function pickMap(id) {
   try { await pieces(m); M = m; store.set('map', id); envs = lib.env?.[id] ?? []; glowP.visible = !m.night; heroes.forEach(h => { h.torch.visible = !!M.night; }); swapping = false; $('load').hidden = true; menu(); document.querySelector(`input[name=map][value=${id}]`).focus({ preventScroll: true }); }
   catch (e) { console.error(e); swapping = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Map gagal dimuat. Muat ulang halaman, lalu coba lagi.'; }
 }
-function menu() { st = 'menu'; music(false); reset(); tCam = 0; camP.set(0, 0, 0); S.look = null; mapUi(); show('menu'); camera(1); camP.copy(tmpV); $('play').focus({ preventScroll: true }); }
-function start() { if (swapping) return; initAudio(); hold(false); const from = st === 'menu'; if (!from) reset(); else { S.next = 46; } st = 'run'; tCam = 1.4; S.speed = 2; show(''); hudT = ''; drawHud(); music(true, M.night); say('Ambil yang ada di nota!', 'good'); document.activeElement?.blur?.(); if (!from) { camP.set(0, 5, 9); S.look = null; } }
+function menu() { st = 'menu'; tut = null; $('tip').hidden = true; $('nota').classList.remove('look'); music(false); reset(); tCam = 0; camP.set(0, 0, 0); S.look = null; mapUi(); show('menu'); camera(1); camP.copy(tmpV); $('play').focus({ preventScroll: true }); }
+function start(again) { if (swapping) return; initAudio(); hold(false); const from = st === 'menu'; if (!from) reset(); else { S.next = 46; } st = 'run'; tCam = 1.4; S.speed = 2; show(''); hudT = ''; drawHud(); music(true, M.night); say('Ambil yang ada di nota!', 'good'); document.activeElement?.blur?.(); if (!from) { camP.set(0, 5, 9); S.look = null; } tut = null; $('tip').hidden = true; if (needLesson(again)) { teachStart(); say('Latihan dulu sebentar', 'good'); } }
 function pause() { if (st !== 'run') return; st = 'pause'; hold(true); show('paused'); $('resume').focus(); }
 function resume() { if (st !== 'pause') return; hold(false); st = 'run'; last = performance.now(); show(''); document.activeElement?.blur?.(); }
 function finish(arrived) { st = 'end'; S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
@@ -386,11 +423,12 @@ const soundUi = () => { for (const b of document.querySelectorAll('.snd')) { b.s
 for (const b of document.querySelectorAll('.snd')) b.onclick = () => { sound = !sound; store.set('sound', sound); soundUi(); };
 for (const b of document.querySelectorAll('input[name=map]')) b.onchange = () => pickMap(b.value);
 for (const b of document.querySelectorAll('input[name=who]')) b.onchange = () => pickHero(+b.value);
+$('skip').onclick = () => { if (tut && st === 'run') teachEnd(false); $('skip').blur(); }; $('retrain').onclick = async () => { if (M !== MAPS.sore) await pickMap('sore'); store.set('latih', false); start(true); };
 $('play').onclick = start; $('again').onclick = start; $('change').onclick = menu; $('gosahur').onclick = () => { menu(); pickMap('sahur'); }; $('pausebtn').onclick = pause; $('resume').onclick = resume; $('restart').onclick = start; $('quit').onclick = () => { hold(false); menu(); };
 $('gfx').value = mode; $('gfx').onchange = e => { mode = e.target.value; store.set('gfx', mode); Q = quality(); scale = 1; tuned(); setShadow(); resize(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', () => pause()); addEventListener('resize', resize);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('load').hidden = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Memori grafik habis. Muat ulang halaman, lalu pilih grafik Ringan.'; });
 
-if (location.hostname === 'localhost') window.G = { pickMap, get M() { return M; }, get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
+if (location.hostname === 'localhost') window.G = { pickMap, get tut() { return tut; }, get M() { return M; }, get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
 try { setShadow(); if (M.night) { total = 0; total = work(M) + 14; } await build(); envs = lib.env?.[M.id] ?? []; heroes.forEach(h => { h.torch.visible = !!M.night; }); pickHero(who ? 1 : 0); soundUi(); menu(); scene.matrixWorldAutoUpdate = false; $("load").hidden = true; requestAnimationFrame(frame); }
 catch (e) { console.error(e); $('load').classList.add('err'); $('loadmsg').textContent = 'Game gagal dimuat. Periksa koneksi, lalu muat ulang halaman.'; }

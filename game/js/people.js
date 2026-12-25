@@ -33,24 +33,29 @@ export function nets(f, mn, mx, c) {
 
 /* ---------- playable characters ---------- */
 const T = .32, sT = Math.sin(T), cT = Math.cos(T);
+// Women get their own rig: narrower shoulders, finer arms. Everything else (poses, joints, names) is shared.
+const makeRig = (sh, up, fo) => {
 const B = {}; const def = (n, par, x, y, z = 0) => B[n] = { par, p: [x, y, z] };
 def('hips', null, 0, .94); def('spine', 'hips', 0, 1.08); def('chest', 'spine', 0, 1.24); def('neck', 'chest', 0, 1.47); def('head', 'neck', 0, 1.55);
 for (const [s, k] of [['L', -1], ['R', 1]]) {
-  const S = [k * .185, 1.415, 0], E = [S[0] + k * sT * .28, S[1] - cT * .28, 0], W = [E[0] + k * sT * .25, E[1] - cT * .25, 0];
+  const S = [k * sh, 1.415, 0], E = [S[0] + k * sT * up, S[1] - cT * up, 0], W = [E[0] + k * sT * fo, E[1] - cT * fo, 0];
   def('ua' + s, 'chest', ...S); def('fa' + s, 'ua' + s, ...E); def('ha' + s, 'fa' + s, ...W);
   def('th' + s, 'hips', k * .092, .9); def('sh' + s, 'th' + s, k * .098, .49, -.008); def('ft' + s, 'sh' + s, k * .1, .085, .01);
 }
-const NAMES = Object.keys(B), P = n => B[n].p;
+const P = n => B[n].p;
 const TIP = { hips: [0, 1.04, 0], spine: P('chest'), chest: [0, 1.44, 0], neck: P('head'), head: [0, 1.7, 0] };
 for (const s of 'LR') { const k = s === 'L' ? -1 : 1; Object.assign(TIP, { ['ua' + s]: P('fa' + s), ['fa' + s]: P('ha' + s), ['ha' + s]: [P('ha' + s)[0] + k * .03, P('ha' + s)[1] - .09, 0], ['th' + s]: P('sh' + s), ['sh' + s]: P('ft' + s), ['ft' + s]: [k * .1, .03, -.14] }); }
+return { B, P, TIP };
+};
+const RIG = [makeRig(.185, .28, .25), makeRig(.138, .262, .235)], NAMES = Object.keys(RIG[0].B);
 
 const both = f => (x, y, z) => f(Math.abs(x), y, z);
 const fold = (x, y, z, a) => a * (vnoise(x * 26 + 9, y * 13 + z * 21, 512, 3) - .5) + a * .32 * Math.sin(y * 41 + x * 25 + z * 34 + 5 * vnoise(x * 9 + 9, y * 7 + z * 9 + 9, 512, 6));
 
 function parts(o) {
-  const w = o.w, long = w || o.sleeve;
-  const E = P('faR'), S = P('uaR'), W = P('haR'), K = P('shR'), A = P('ftR'), skin = w ? 0xc98a62 : 0xb87750, out = [];
-  const add = (f, mn, mx, c, col, bones) => out.push({ f, mn, mx, c: c * (o.q ?? 1), col, bones }), sym = (...a) => add(both(a[0]), ...a.slice(1));
+  const w = o.w, long = w || o.sleeve, { P } = RIG[w ? 1 : 0];
+  const E = P('faR'), S = P('uaR'), W = P('haR'), K = P('shR'), A = P('ftR'), skin = w ? 0xdba27c : 0xb87750, out = [];
+  const add = (f, mn, mx, c, col, bones, split) => out.push({ f, mn, mx, c: c * (o.q ?? 1), col, bones, split }), sym = (...a) => add(both(a[0]), ...a.slice(1));
   const LEG = ['hips', 'thL', 'shL', 'thR', 'shR'], ARM = ['chest', 'spine', 'uaL', 'faL', 'uaR', 'faR'];
   // trousers
   sym((x, y, z) => {
@@ -58,24 +63,31 @@ function parts(o) {
     d = smin(d, ell(x, y, z, [.05, .95, .02], [.135, .13, .115]), .07); if (w) d = Math.max(d + .03 * clamp((y - .56) / .12), y - .84); return Math.max(d + fold(x, y, z, .007), .075 - y);
   }, [-.27, .05, -.2], [.27, 1.1, .2], .012, o.pants ?? (w ? 0x2a2530 : 0x20293a), LEG);
   // shirt or tunic
-  const hem = w ? .62 : .865;
+  const hem = w ? .47 : .865;
   sym((x, y, z) => {
-    const zz = z / .7; let d = cap(x, y, zz, [.02, .97, .01], [.045, 1.32, .01], .142, w ? .125 : .142);
-    d = smin(d, cap(x, y, z, [.03, 1.4, .012], [.16, 1.405, .008], .075, .068), .07);
-    if (w) d = smin(d, cap(x, y, zz, [.03, .6, .02], [.02, 1.0, .01], .185, .13), .09); else d = smin(d, cap(x, y, zz, [.03, .85, .02], [.02, 1, .01], .152, .142), .06);
-    d = Math.max(d, hem - y); let s = cap(x, y, z, S, E, .066, .056); if (long) s = smin(s, cap(x, y, z, E, [W[0], W[1] + .01, 0], .055, .046), .03);
+    const zz = z / .7; let d;
+    if (w) {
+      d = cap(x, y, zz, [.01, 1.09, .01], [.03, 1.33, .01], .108, .118); d = smin(d, cap(x, y, z, [.02, 1.4, .012], [.112, 1.395, .008], .068, .056), .07);
+      d = smin(d, cap(x, y, zz, [.035, .9, .015], [.01, 1.08, .01], .15, .105), .07); d = smin(d, cap(x, y, z / .8, [.02, .42, .01], [.02, .88, .012], .235, .15), .07);
+    } else { d = cap(x, y, zz, [.02, .97, .01], [.045, 1.32, .01], .142, .142); d = smin(d, cap(x, y, z, [.03, 1.4, .012], [.16, 1.405, .008], .075, .068), .07); d = smin(d, cap(x, y, zz, [.03, .85, .02], [.02, 1, .01], .152, .142), .06); }
+    d = Math.max(d, hem - y); let s = w ? cap(x, y, z, S, E, .05, .044) : cap(x, y, z, S, E, .066, .056); if (long) s = smin(s, cap(x, y, z, E, [W[0], W[1] + .01, 0], w ? .043 : .055, w ? .047 : .046), .03);
     else s = Math.max(s, (E[1] - .035) - y); d = smin(d, s, .055); return d * .85 + fold(x, y, z, .008);
-  }, [-.48, .55, -.22], [.48, 1.52, .22], .012, w ? o.shirt ?? 0x0f7a70 : (x, y) => Math.abs(x) > .2 && y < E[1] + .012 ? o.shirt2 ?? 0x7fb4d8 : o.shirt ?? 0x9fcbe8, [...ARM, 'hips', 'thL', 'thR']);
+  }, [-.48, w ? .42 : .55, w ? -.26 : -.22], [.48, 1.52, w ? .27 : .22], .012, w ? o.shirt ?? 0x0f7a70 : (x, y) => Math.abs(x) > .2 && y < E[1] + .012 ? o.shirt2 ?? 0x7fb4d8 : o.shirt ?? 0x9fcbe8, [...ARM, 'hips', 'thL', 'thR'], w);
   if (!w) sym((x, y, z) => Math.max(Math.hypot(Math.hypot(x, (z - .004) * 1.05) - .066, (y - 1.485) * .7) - .014, 0) - .004, [-.12, 1.44, -.12], [.12, 1.53, .12], .009, o.shirt ?? 0x9fcbe8, ['chest', 'neck']);
   if (o.sarong) sym((x, y, z) => { const zz = z / .74; let d = cap(x, y, zz, [.05, .48, .01], [.02, .98, .01], .225, .15); d = Math.max(d, .5 - y, y - 1.0); return d * .85 + fold(x, y, z, .014); }, [-.34, .44, -.26], [.34, 1.06, .26], .013, (x, y, z) => { const a = Math.atan2(x, z) * 5; return Math.abs(a - Math.round(a)) < .13 || Math.abs((y * 11) % 1 - .5) < .1 ? o.sarong2 : o.sarong; }, ['hips', 'spine', 'thL', 'thR']);
   // forearms and hands
   const hand = (x, y, z) => { let d = ell(x, y, z, [W[0] + .018, W[1] - .05, -.004], [.026, .052, .04]); d = smin(d, cap(x, y, z, [W[0] + .03, W[1] - .08, -.006], [W[0] + .025, W[1] - .115, -.03], .024, .017), .03); return smin(d, cap(x, y, z, [W[0] + .006, W[1] - .03, -.03], [W[0] + .004, W[1] - .075, -.05], .013, .01), .015); };
-  sym((x, y, z) => smin(cap(x, y, z, E, W, .043, .029), hand(x, y, z), .03), [-.5, .72, -.12], [.5, 1.2, .12], .0085, skin, ['uaL', 'faL', 'haL', 'uaR', 'faR', 'haR']);
+  sym((x, y, z) => smin(cap(x, y, z, E, W, w ? .034 : .043, w ? .023 : .029), hand(x, y, z) + (w ? .006 : 0), .03), [-.5, .72, -.12], [.5, 1.2, .12], .0085, skin, ['uaL', 'faL', 'haL', 'uaR', 'faR', 'haR']);
   // head and neck
   add((x, y, z) => {
-    const ax = Math.abs(x); let d = ell(x, y, z, [0, 1.655, .002], [.077, .1, .094]); d = smin(d, ell(x, y, z, [0, 1.6, -.03], [.055, .062, .062]), .05); d = smin(d, cap(x, y, z, [0, 1.42, .015], [0, 1.58, .008], .057, .052), .03);
-    d = smin(d, ell(ax, y, z, [.079, 1.64, .008], [.012, .03, .02]), .012); d = smin(d, cap(x, y, z, [0, 1.655, -.09], [0, 1.63, -.107], .009, .014), .014); return d;
-  }, [-.12, 1.4, -.15], [.12, 1.78, .13], .009, (x, y, z) => { const ax = Math.abs(x); return z < -.07 && Math.hypot((ax - .031) * 1, (y - 1.655) * 1.6) < .012 ? 0x17100d : z < -.07 && Math.abs(y - 1.685 + ax * .1) < .006 && ax > .015 && ax < .048 ? 0x2a1a12 : z < -.07 && Math.abs(y - 1.592 - ax * ax * 5) < .005 && ax < .026 ? 0x8d4a3c : skin; }, ['chest', 'neck', 'head']);
+    const ax = Math.abs(x); let d = ell(x, y, z, [0, 1.655, .002], [.077, .1, .094]); d = smin(d, ell(x, y, z, [0, w ? 1.606 : 1.6, -.03], w ? [.043, .058, .06] : [.055, .062, .062]), .05); d = smin(d, cap(x, y, z, [0, 1.42, .015], [0, 1.58, .008], .057, .052), .03);
+    d = smin(d, ell(ax, y, z, [.079, 1.64, .008], [.012, .03, .02]), .012); d = smin(d, w ? cap(x, y, z, [0, 1.65, -.088], [0, 1.632, -.1], .006, .0095) : cap(x, y, z, [0, 1.655, -.09], [0, 1.63, -.107], .009, .014), .014); return d;
+  }, [-.12, 1.4, -.15], [.12, 1.78, .13], w ? .0062 : .009, (x, y, z) => { const ax = Math.abs(x);
+    if (w) { // larger eyes with a lash line, thin arched brows, fuller lips
+      if (z > -.06) return skin; const ex = (ax - .032) / .0145, ey = (y - 1.657) / .0095, e = Math.hypot(ex, ey); if (e < 1) return Math.hypot(ex * 1.7, ey) < 1 ? 0x1a100c : 0xf3ece2; if (e < 1.5 && ey > 0) return 0x1a100c;
+      if (Math.abs(y - 1.684 + (ax - .034) ** 2 * 14) < .0032 && ax > .016 && ax < .05) return 0x4a3024; if (Math.abs(y - 1.597) < .0085 * (1 - (ax / .023) ** 2)) return 0xb56a5a; return Math.hypot(ax - .045, y - 1.625) < .014 ? 0xdb997a : skin;
+    }
+    return z < -.07 && Math.hypot((ax - .031) * 1, (y - 1.655) * 1.6) < .012 ? 0x17100d : z < -.07 && Math.abs(y - 1.685 + ax * .1) < .006 && ax > .015 && ax < .048 ? 0x2a1a12 : z < -.07 && Math.abs(y - 1.592 - ax * ax * 5) < .005 && ax < .026 ? 0x8d4a3c : skin; }, ['chest', 'neck', 'head']);
   if (o.helm) add((x, y, z) => { const d = ell(x, y, z, [0, 1.675, .008], [.135, .145, .152]); return Math.max(d, -ell(x, y, z, [0, 1.64, -.17], [.1, .07, .1])); }, [-.17, 1.48, -.2], [.17, 1.87, .2], .0095, (x, y) => Math.abs(y - 1.69) < .011 ? 0xf4f1ea : o.helm, ['head']);
   if (o.peci) add((x, y, z) => { const d = Math.max(Math.hypot(x / .092, (z - .012) / .108) - 1, 0) * .1 + (Math.hypot(x / .092, (z - .012) / .108) < 1 ? (Math.hypot(x / .092, (z - .012) / .108) - 1) * .1 : 0); return Math.max(d, 1.7 - y, y - 1.79) - .004; }, [-.13, 1.66, -.14], [.13, 1.83, .16], .009, 0x15161a, ['head']);
   if (!w && !o.helm) add((x, y, z) => {
@@ -83,32 +95,33 @@ function parts(o) {
     return d - .007 * Math.sin(x * 95 + z * 60 + y * 40) * (.5 + vnoise(x * 60 + 9, z * 60 + 9, 512)) * .6;
   }, [-.12, 1.55, -.14], [.12, 1.81, .14], .008, 0x1a1412, ['head', 'neck']);
   else if (w) add((x, y, z) => {
-    let d = ell(x, y, z, [0, 1.66, .014], [.096, .115, .112]); d = smin(d, cap(x, y, z, [0, 1.6, .035], [0, 1.46, .03], .09, .105), .06);
-    d = smin(d, ell(x, y, z, [0, 1.385, .03], [.232, .135, .172]), .09); d = Math.max(d, -(ell(x, y, z, [0, 1.647, -.12], [.063, .087, .09]))); return Math.max(d, 1.27 + .55 * Math.max(0, .05 - z) * .3 - y) + fold(x, y, z, .011);
+    let d = ell(x, y, z, [0, 1.66, .014], [.096, .115, .112]); d = smin(d, cap(x, y, z, [0, 1.6, .03], [0, 1.47, .025], .08, .084), .05);
+    d = smin(d, ell(x, y, z, [0, 1.375, .02], [.172, .15, .142]), .08); d = Math.max(d, -(ell(x, y, z, [0, 1.647, -.12], [.063, .087, .09]))); return Math.max(d, 1.245 + Math.abs(x) * .45 - y) + fold(x, y, z, .009);
   }, [-.29, 1.2, -.22], [.29, 1.82, .27], .01, o.veil ?? 0xf0d9c4, ['head', 'neck', 'chest']);
   // backpack with pocket and straps
   const bag = o.bag ?? (w ? 0xd9962a : 0xc4361f), bagD = o.bagD ?? (w ? 0x8d5c14 : 0x7c1d10), pack = o.bag !== 0;
-  if (pack) add((x, y, z) => {
+  const bs = w ? .84 : 1; if (pack) add((X, Y, Z) => {
+    const x = X / bs, y = (Y - 1.3) / bs + 1.3, z = (Z - .125) / bs + .125;
     let d = rbox(x, y, z, [0, 1.23, .205], [.142, .2, .078], .06); d = smin(d, rbox(x, y, z, [0, 1.15, .275], [.108, .095, .045], .035), .012); d = Math.min(d, Math.hypot(Math.hypot(x, y - 1.435) - .03, z - .2) - .008);
     return d + Math.abs(Math.hypot(x, (y - 1.25) * .8) - .13) * 0 - (Math.abs(y - 1.3) < .006 ? .004 : 0) + fold(x, y, z, .005);
   }, [-.17, 1.0, .09], [.17, 1.49, .34], .0095, (x, y, z) => Math.abs(y - 1.3) < .009 || (z > .28 && Math.abs(y - 1.215) < .007) ? bagD : y > 1.32 && y < 1.338 && z > .22 ? 0xf5f1e6 : bag, ['chest']);
-  if (pack) sym((x, y, z) => { let d = cap(x, y, z, [.095, 1.43, .13], [.105, 1.487, .02], .02, .02); d = Math.min(d, cap(x, y, z, [.105, 1.487, .02], [.112, 1.38, -.105], .02, .02), cap(x, y, z, [.112, 1.38, -.105], [.13, 1.14, -.09], .02, .016), cap(x, y, z, [.13, 1.14, -.09], [.14, 1.1, .12], .015, .013)); return d; }, [-.18, 1.06, -.15], [.18, 1.53, .17], .011, bagD, ['chest', 'spine']);
+  if (pack) sym((X, Y, z) => { const x = w ? X / .8 : X, y = w ? Y + .045 : Y; let d = cap(x, y, z, [.095, 1.43, .13], [.105, 1.487, .02], .02, .02); d = Math.min(d, cap(x, y, z, [.105, 1.487, .02], [.112, 1.38, -.105], .02, .02), cap(x, y, z, [.112, 1.38, -.105], [.13, 1.14, -.09], .02, .016), cap(x, y, z, [.13, 1.14, -.09], [.14, 1.1, .12], .015, .013)); return d; }, [-.18, 1.06, -.15], [.18, 1.53, .17], .011, bagD, ['chest', 'spine']);
   // trainers
   sym((x, y, z) => { let d = rbox(x, y, z, [A[0], .045, -.035], [.044, .045, .135], .038); d = smin(d, ell(x, y, z, [A[0], .085, .03], [.046, .055, .062]), .04); d = smin(d, ell(x, y, z, [A[0], .05, -.11], [.045, .04, .06]), .03); return Math.max(d, .004 - y); },
     [-.17, -.01, -.2], [.17, .16, .13], .0085, (x, y, z) => y < .032 ? 0xf4f1ea : (z > .055 && y > .06) ? 0xffc23d : o.shoe ?? (w ? 0xe8e3da : 0x2b3340), ['ftL', 'ftR']);
   return out;
 }
 
-const seg = (p, n) => cap(p[0], p[1], p[2], P(n), TIP[n], 0, 0);
 export function makeRunner(o) {
   if (typeof o !== 'object') o = { w: o };
+  const { B, P, TIP } = RIG[o.w ? 1 : 0], seg = (p, n) => cap(p[0], p[1], p[2], P(n), TIP[n], 0, 0);
   const pos = [], nor = [], col = [], si = [], sw = [], idx = [], c = new THREE.Color();
   for (const q of parts(o)) {
     const m = nets(q.f, q.mn, q.mx, q.c * (LITE ? 1.7 : 1)), base = pos.length / 3;
     for (let i = 0; i < m.pos.length; i += 3) {
       const p = [m.pos[i], m.pos[i + 1], m.pos[i + 2]]; pos.push(...p); nor.push(m.nor[i], m.nor[i + 1], m.nor[i + 2]);
       c.set(typeof q.col === 'function' ? q.col(...p) : q.col); col.push(c.r, c.g, c.b);
-      const o = q.bones.map(n => [NAMES.indexOf(n), 1 / Math.pow(Math.max(seg(p, n), .004), 5)]).sort((a, b) => b[1] - a[1]).slice(0, 4); while (o.length < 4) o.push([0, 0]);
+      const near = q.split && p[1] < 1.24 && Math.min(seg(p, 'uaL'), seg(p, 'faL'), seg(p, 'uaR'), seg(p, 'faR')) < .064, list = q.split && p[1] < 1.24 ? q.bones.filter(n => /^[uf]a/.test(n) === near) : q.bones, o = list.map(n => [NAMES.indexOf(n), 1 / Math.pow(Math.max(seg(p, n), .004), 5)]).sort((a, b) => b[1] - a[1]).slice(0, 4); while (o.length < 4) o.push([0, 0]);
       const s = o.reduce((a, b) => a + b[1], 0); for (const [a, b] of o) { si.push(a); sw.push(b / s); }
     }
     for (const i of m.idx) idx.push(i + base);
@@ -121,7 +134,7 @@ export function makeRunner(o) {
   const kr = nets((x, y, z) => { let d = ell(x, y, z, [0, -.2, 0], [.1, .12, .075]); d = smin(d, cap(x, y, z, [0, -.12, 0], [0, -.01, 0], .05, .01), .06); return d + .012 * Math.sin(x * 70 + y * 45) * Math.sin(z * 60 + y * 30); }, [-.14, -.35, -.12], [.14, .03, .12], .013);
   const kg = new THREE.BufferGeometry(); kg.setAttribute('position', new THREE.Float32BufferAttribute(kr.pos, 3)); kg.setAttribute('normal', new THREE.Float32BufferAttribute(kr.nor, 3)); kg.setAttribute('color', new THREE.Float32BufferAttribute(kr.pos.map((_, i) => [.75, .04, .05][i % 3]), 3)); kg.setIndex(kr.idx);
   const bag = new THREE.Mesh(kg, MAT.gloss); bag.castShadow = true; bag.position.set(-.02, -.09, -.02); bones.haL.add(bag); bag.scale.setScalar(.001);
-  const root = new THREE.Group(); root.add(mesh); return { root, mesh, bones, bag, pose: new Float32Array(NAMES.length * 3 + 2) };
+  const root = new THREE.Group(); root.add(mesh); return { root, mesh, bones, bag, w: o.w ? 1 : 0, pose: new Float32Array(NAMES.length * 3 + 2) };
 }
 
 /* Poses are flat arrays: 3 angles per joint, then hip height and body pitch. */
@@ -129,10 +142,11 @@ const I = Object.fromEntries(NAMES.map((n, i) => [n, i * 3])), N = NAMES.length 
 const set = (a, n, x = 0, y = 0, z = 0) => { a[I[n]] = x; a[I[n] + 1] = y; a[I[n] + 2] = z; };
 const arms = (a, l, r, el, er, zl = .06, zr = .06) => { set(a, 'uaL', l, 0, T - zl); set(a, 'uaR', r, 0, -T + zr); set(a, 'faL', el); set(a, 'faR', er); };
 export const POSE = {
-  run(a, p, k = 1) {
+  run(a, p, k = 1, w = 0) {
     a.fill(0); const s = Math.sin(p), leg = (n, q) => { const S = Math.sin(q); set(a, 'th' + n, .28 * k + (S > 0 ? .98 : .72) * S * k); set(a, 'sh' + n, -(.22 + 1.62 * Math.pow(Math.max(0, Math.cos(q + .3)), 1.4)) * k); set(a, 'ft' + n, -.55 * Math.max(0, -Math.sin(q + .35)) * k + .12 * Math.max(0, S)); };
     leg('L', p); leg('R', p + Math.PI); set(a, 'hips', 0, .16 * s, .05 * Math.cos(p)); set(a, 'spine', -.1, -.12 * s); set(a, 'chest', -.1, -.24 * s, -.03 * Math.cos(p)); set(a, 'neck', .08, .1 * s); set(a, 'head', .08, .1 * s);
-    arms(a, -.25 - .85 * s, -.25 + .85 * s, 1.45 - .35 * s, 1.45 + .35 * s, .1, .1); a[N] = .055 * Math.cos(p * 2 + .6) - .03; a[N + 1] = -.1;
+    if (w) { arms(a, -.12 - .6 * s, -.12 + .6 * s, 1.75 - .22 * s, 1.75 + .22 * s, .2, .2); set(a, 'hips', 0, .13 * s, .085 * Math.cos(p)); set(a, 'chest', -.06, -.17 * s, -.06 * Math.cos(p)); }
+    else arms(a, -.25 - .85 * s, -.25 + .85 * s, 1.45 - .35 * s, 1.45 + .35 * s, .1, .1); a[N] = .055 * Math.cos(p * 2 + .6) - .03; a[N + 1] = -.1;
   },
   jump(a, v) { a.fill(0); set(a, 'thL', 1.25); set(a, 'shL', -1.35); set(a, 'thR', -.35); set(a, 'shR', -.7 - v * .3); set(a, 'ftR', -.5); set(a, 'ftL', -.2); set(a, 'spine', -.12); set(a, 'chest', -.05); arms(a, .5, -.6, .6, .7, .68, .68); a[N + 1] = -.12; set(a, 'head', .12); },
   slide(a) { a.fill(0); set(a, 'thL', 1.55); set(a, 'shL', -.35); set(a, 'thR', 1.75); set(a, 'shR', -1.75); set(a, 'ftL', .2); set(a, 'spine', -.12); set(a, 'chest', -.18); set(a, 'neck', -.25); set(a, 'head', -.25); arms(a, -.9, .5, .5, .7, .45, 1.05); a[N] = -.72; a[N + 1] = .52; },
