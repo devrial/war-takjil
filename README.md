@@ -38,6 +38,7 @@ Butuh internet, karena three.js dan font diambil dari CDN.
 - `game/js/rivals.js`: perilaku empat saingan
 - `game/js/people.js`: gerakan semua tokoh, ransel, helm, dan tokoh cadangan
 - `game/js/human.js`: pemuat model pemain dan saingan
+- `game/js/vehicles.js`: bentuk mobil dan angkot
 - `game/aset/`: model, tekstur, dan gerakan lari dari [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (lisensi MIT, warnanya diubah). Teks lisensinya ada di `game/aset/LICENSE-rocketbox.md`
 - `game/js/props.js`: takjil, lapak, rintangan, rumah
 - `game/js/gfx.js`: tekstur, langit, pantulan, efek layar

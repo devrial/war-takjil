@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LITE, MAT, TILE, rng, signUV, lerp } from './gfx.js';
 import { bystander } from './people.js';
+import { vehicle } from './vehicles.js';
 
 export const CH = 40; // chunk length in metres
 const V = THREE.Vector3, PI = Math.PI;
@@ -145,17 +146,7 @@ function lamp(k, x, z, h, d = -1) { k.cyl('chrome', .05, .085, h, x, 0, z, 0x4a5
 function pole(k, x, z, h = 7.4) {
   k.cyl('plaster', .1, .15, h, x, 0, z, 0x9a948a, { n: 8 }); k.box('metal', 1.5, .09, .09, x, h - .5, z, 0x6d6a64); k.box('metal', 1.1, .09, .09, x, h - 1, z, 0x6d6a64); k.box('metal', .4, .55, .3, x - .28, h - 2.2, z, 0x9aa09f); k.geo('plain', new THREE.TorusGeometry(.26, .03, 5, 14), 0x15130f, x + .16, h - 1.5, z, { ry: .3 });
 }
-function car(k, x, z, ry, color, kind = 0) {
-  const van = kind === 1, pr = van ? [[-2.05, .32], [-2.1, 1.0], [-2.02, 1.86], [-1.8, 1.96], [1.0, 1.96], [1.65, 1.15], [2.02, 1.0], [2.08, .32]] : [[-2.1, .32], [-2.16, .92], [-2.0, 1.04], [-1.66, 1.58], [-1.3, 1.67], [.25, 1.65], [1.02, 1.06], [1.98, .9], [2.16, .62], [2.12, .3]];
-  const wn = van ? [[-1.85, 1.12], [-1.82, 1.76], [.92, 1.76], [1.42, 1.12]] : [[-1.72, 1.06], [-1.42, 1.5], [.2, 1.5], [.78, 1.06]], ex = (p, w, b) => { const s = new THREE.Shape(p.map(q => new THREE.Vector2(...q))), g = new THREE.ExtrudeGeometry(s, { depth: w - b * 2, bevelEnabled: b > 0, bevelSize: b, bevelThickness: b, bevelSegments: 2, bevelOffset: -b }); g.translate(0, 0, -(w - b * 2) / 2); return g; };
-  k.at(x, 0, z, ry, () => {
-    k.geo('gloss', ex(pr, 1.72, .09), color, 0, 0, 0, { ry: -PI / 2 }); k.geo('glass', ex(wn, 1.735, 0), 0x2a3338, 0, 0, 0, { ry: -PI / 2 });
-    const ws = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); k.geo('glass', new THREE.PlaneGeometry(1.42, L * .84), 0x2a3338, 0, (a[1] + b[1]) / 2 + .012, (a[0] + b[0]) / 2 + (b[0] > 0 ? .02 : -.02), { ry: b[0] > 0 ? 0 : PI, rx: (b[0] > 0 ? -1 : 1) * Math.atan2(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) }); };
-    if (van) { ws([1.0, 1.96], [1.65, 1.15]); ws([-2.02, 1.82], [-2.1, 1.05]); } else { ws([.25, 1.65], [1.02, 1.06]); ws([-1.66, 1.58], [-2.0, 1.04]); }
-    for (const sx of [-1, 1]) { for (const zz of [-1.32, 1.34]) { k.cyl('plain', .32, .32, .2, sx * .76, .22, zz, 0x121315, { rz: PI / 2, n: 16 }); k.cyl('chrome', .19, .19, .21, sx * .765, .215, zz, 0xb9bdbf, { rz: PI / 2, n: 10 }); } k.box('glow', .32, .13, .05, sx * .6, .68, 2.1, 0xfff0cf); k.box('glow', .22, .2, .05, sx * .68, .8, -2.13, 0x9c0f08); k.box('gloss', .12, .13, .2, sx * .95, 1.08, .72, color); }
-    k.box('plain', .5, .12, .03, 0, .48, 2.15, 0x18191b); k.box('plain', .5, .12, .03, 0, .55, -2.16, 0x18191b); k.box('chrome', .9, .08, .04, 0, .74, 2.12, 0x777a7c); if (van) k.sign(20, 1.0, .24, 0, 1.86, 1.06, 0);
-  });
-}
+function car(k, x, z, ry, color, kind = 0) { vehicle(k, kind === 1 ? 'angkot' : kind === 2 ? 'hatch' : 'mpv', x, z, ry, color, LO); }
 function bike(k, x, z, ry, color, rider) {
   k.at(x, 0, z, ry, () => {
     for (const s of [-1, 1]) { k.geo('plain', new THREE.TorusGeometry(.26, .055, LO ? 3 : 6, LO ? 8 : 16), 0x141416, 0, .31, s * .6, { ry: PI / 2 }); k.cyl('chrome', .15, .15, .05, 0, .285, s * .6, 0x9a9d9f, { rz: PI / 2 }); }
@@ -222,7 +213,7 @@ const curb = (k, x) => { for (let i = 0; i < 40; i++) k.box('plain', .16, .17, .
 export function sideOffice(seed, D) {
   const k = new Kit(), R = rng(seed * 77 + 3); for (let i = 0; i < 10; i++) { k.box('plaster', .34, .5, 3.6, 4.5, 0, -2 - i * 4, 0xc9c4b8); k.box('plain', .36, .13, 3.6, 4.5, .28, -2 - i * 4, i & 1 ? 0xf2efe6 : 0xc33220); }
   k.box('plain', 4.2, .02, CH, 6.7, 0, -CH / 2, 0x3a3b3d); const cc = [0xe8e8e4, 0x20242a, 0x9aa0a4, 0x7c1c1c, 0x23405f, 0xb8b2a4];
-  for (let z = -2.8 - R() * 1.5; z > -38; z -= 5.4 + R() * 1.6) { const t = R(); t < .22 ? car(k, 6.4, z, 0, [0x2b8cc4, 0x3aa655, 0xd84a2b][R() * 3 | 0], 1) : t < .8 ? car(k, 6.3 + R() * .3, z, 0, cc[R() * 6 | 0]) : (bike(k, 5.7, z, 0, cc[R() * 6 | 0], SHIRTS[R() * 2 | 0]), bike(k, 7.2, z + 1, 0, cc[R() * 6 | 0], SHIRTS[2 + R() * 2 | 0])); }
+  for (let z = -2.8 - R() * 1.5; z > -38; z -= 5.4 + R() * 1.6) { const t = R(); t < .22 ? car(k, 6.4, z, 0, [0x2b8cc4, 0x3aa655, 0xd84a2b][R() * 3 | 0], 1) : t < .8 ? car(k, 6.3 + R() * .3, z, 0, cc[R() * 6 | 0], R() < .35 ? 2 : 0) : (bike(k, 5.7, z, 0, cc[R() * 6 | 0], SHIRTS[R() * 2 | 0]), bike(k, 7.2, z + 1, 0, cc[R() * 6 | 0], SHIRTS[2 + R() * 2 | 0])); }
   ground(k, 8.9, 6.5, 0xd2cbbf); curb(k, 8.85); for (let i = 0; i < 4; i++) { const z = -5 - i * 10; k.box('plaster', 1.4, .42, 3.4, 10.1, .1, z, 0xb7ad9b); tree(k, 10.1, z, 5.6 + R() * 1.4, R, D, [0xffffff, 0xfff0c8, 0xe9ffd2][R() * 3 | 0]); if (i & 1) lamp(k, 9.3, z + 5, 7.6); }
   for (let i = 0; i < 5 * D + 1; i++) k.person(11.6 + R() * 2.4, -R() * 38, R() * 6.28, someone(R, 'down'), .14);
   if (seed % 3 === 0) { const z = -20; k.box('metal', 2.4, .12, 7, 12, 2.75, z, 0x3f7f86); for (const q of [-3.2, 0, 3.2]) k.cyl('chrome', .06, .06, 2.7, 12.9, .1, z + q, 0x8d9294); k.box('glass', .06, 1.8, 6.4, 13, .6, z, 0x6c8790); k.sign(20, 3.2, .7, 10.75, 3.2, z, -PI / 2); k.sign(20, 1.8, .7, 12, 3.2, z + 3.55, 0); k.box('wood', .5, .1, 5, 12.5, .55, z, 0x8a6a45); for (let i = 0; i < 4; i++) k.person(11.7, z - 2 + i * 1.3, -PI / 2, someone(R, 'down'), .14); }
