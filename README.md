@@ -1,0 +1,40 @@
+# War takjil
+
+Game lari 3D di browser. Pulang kantor, rebutan takjil sama empat saingan, belanja jangan sampai lewat budget, lalu sampai rumah sebelum adzan maghrib.
+
+![Suasana pasar takjil di dalam game](media/hero.webp)
+
+Video demo: [media/demo.mp4](media/demo.mp4)
+
+## Menjalankan di laptop
+
+Game memakai ES modules, jadi harus dibuka lewat server lokal, bukan klik dua kali file HTML-nya.
+
+```
+python -m http.server 8000
+```
+
+Lalu buka `http://localhost:8000`. Game-nya ada di `http://localhost:8000/game/`.
+
+Butuh internet, karena three.js dan font diambil dari CDN.
+
+## Kontrol
+
+| Aksi | Laptop | HP |
+| --- | --- | --- |
+| Pindah jalur, menyenggol | panah kiri dan kanan, atau A dan D | usap ke samping |
+| Lompat | panah atas, W, atau spasi | usap ke atas |
+| Meluncur | panah bawah atau S | usap ke bawah |
+| Jeda | P atau Esc | tombol Jeda |
+
+## Isi folder
+
+- `index.html`, `style.css`: halaman website
+- `media/`: video demo dan gambar, semuanya diambil dari dalam game
+- `game/index.html`: tampilan dan menu game
+- `game/js/main.js`: aturan main, kamera, skor, budget
+- `game/js/rivals.js`: perilaku empat saingan
+- `game/js/people.js`: bentuk dan gerakan tokoh
+- `game/js/props.js`: takjil, lapak, rintangan, rumah
+- `game/js/gfx.js`: tekstur, langit, pantulan, efek layar
+- `game/js/audio.js`: musik dan efek suara

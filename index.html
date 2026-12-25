@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>War takjil: game rebutan takjil sebelum maghrib</title>
+<meta name="description" content="Game lari 3D di browser. Rebutan takjil sama empat saingan, belanja jangan sampai lewat budget, lalu sampai rumah sebelum adzan maghrib.">
+<meta property="og:title" content="War takjil">
+<meta property="og:description" content="Rebutan takjil sama empat saingan sebelum adzan maghrib. Main langsung di browser.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0c4a3c">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Lilita+One&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#isi">Langsung ke isi</a>
+
+<header class="hero">
+  <div class="awning" aria-hidden="true"></div>
+  <div class="slab">
+    <h1>War takjil</h1>
+    <p>Pulang kantor, uang pas-pasan, dan empat orang lain mengincar takjil yang sama. Lu punya 2 menit 30 detik sebelum adzan maghrib.</p>
+    <div class="acts">
+      <a class="btn main" href="game/">Main War takjil</a>
+      <a class="btn" href="#demo">Tonton demonya</a>
+    </div>
+    <p class="fine">Jalan di browser laptop dan HP. Ga perlu pasang apa pun.</p>
+  </div>
+  <picture>
+    <source media="(max-width: 820px)" srcset="media/hero-kecil.webp" width="1000" height="900">
+    <img src="media/hero.webp" width="1920" height="1200" fetchpriority="high" alt="Tokoh berhijab dengan ransel kuning berlari di pasar takjil sore hari, dikejar dan didahului para saingan.">
+  </picture>
+</header>
+
+<main id="isi">
+  <section id="demo" class="demo">
+    <h2>Satu kali pulang, dari kantor sampai teras rumah</h2>
+    <video controls playsinline preload="metadata" poster="media/poster.jpg" width="1920" height="1080" src="media/demo.mp4">
+      Browser lu ga bisa memutar video ini. <a href="media/demo.mp4">Unduh videonya</a>.
+    </video>
+  </section>
+
+  <section class="foes">
+    <h2>Yang ikut rebutan</h2>
+    <img src="media/saingan.webp" width="1800" height="860" loading="lazy" alt="Empat saingan berjajar di jalan pasar: Pak Sarung berpeci, Bu RT berkerudung kuning, Bocil berkaus oranye, dan Bang Ojol berhelm hijau.">
+    <dl>
+      <div><dt>Pak Sarung</dt><dd>Kelihatannya santai. Kalau lu meleng, takjil di depan lu sudah pindah ke kreseknya.</dd></div>
+      <div><dt>Bu RT</dt><dd>Hafal harga, hafal lapak. Lumayan sering menyenggol.</dd></div>
+      <div><dt>Bocil</dt><dd>Badannya kecil dan jarang menyenggol, tapi larinya ga kalah.</dd></div>
+      <div><dt>Bang Ojol</dt><dd>Paling galak soal senggolan. Lihat tanda AWAS di atas helmnya, langsung pindah jalur.</dd></div>
+    </dl>
+  </section>
+
+  <section class="buy">
+    <div class="talk">
+      <h2>Belanja sesuai nota, jangan lewat budget</h2>
+      <p>Tiap nota datang dengan uangnya. Harga takjil beda-beda di tiap titik, jadi baca labelnya sebelum pindah jalur. Uang kurang berarti ga kebeli. Kalau uangnya habis sebelum nota lengkap, notanya gagal.</p>
+      <ul class="tags">
+        <li><b class="tag y">3 ribu</b> diskon</li>
+        <li><b class="tag p">8 ribu</b> harga biasa</li>
+        <li><b class="tag k">12 ribu</b> lagi mahal</li>
+        <li><b class="tag g">GRATIS</b> dibagi di jalan, atau jatuh dari saingan yang lu senggol</li>
+        <li><b class="tag r">SISA 1</b> semua orang lari ke sini</li>
+      </ul>
+    </div>
+    <div class="nota">
+      <h3>Hitungan poin</h3>
+      <table>
+        <tbody>
+          <tr><th scope="row">Takjil sesuai nota</th><td>100</td></tr>
+          <tr><th scope="row">Takjil di luar nota</th><td>10</td></tr>
+          <tr><th scope="row">Menang rebutan SISA 1</th><td>300</td></tr>
+          <tr><th scope="row">Nota lengkap</th><td>500</td></tr>
+          <tr><th scope="row">Kembalian, per seribu</th><td>10</td></tr>
+          <tr><th scope="row">Sampai rumah</th><td>300</td></tr>
+          <tr><th scope="row">Sisa waktu, per detik</th><td>10</td></tr>
+          <tr><th scope="row">Juara 1 rebutan</th><td>500</td></tr>
+          <tr class="min"><th scope="row">Sandal, petasan, kaus kaki</th><td>-50</td></tr>
+        </tbody>
+      </table>
+      <p>Menabrak rintangan memotong waktu 6 detik dan menumpahkan takjil.</p>
+    </div>
+  </section>
+
+  <section class="keys">
+    <h2>Cara lari</h2>
+    <div class="pad">
+      <h3>Laptop</h3>
+      <ul>
+        <li><span><kbd>←</kbd> <kbd>→</kbd></span> pindah jalur, sekalian menyenggol</li>
+        <li><span><kbd>↑</kbd></span> lompat</li>
+        <li><span><kbd>↓</kbd></span> meluncur</li>
+        <li><span><kbd>P</kbd></span> jeda</li>
+      </ul>
+      <p>WASD juga bisa.</p>
+    </div>
+    <div class="pad">
+      <h3>HP</h3>
+      <p>Usap ke arah yang lu mau: kiri, kanan, atas untuk lompat, bawah untuk meluncur. Kalau terasa berat, ganti Grafik ke Ringan di menu awal.</p>
+    </div>
+  </section>
+
+  <section class="last">
+    <div class="awning" aria-hidden="true"></div>
+    <h2>Bedug belum bunyi</h2>
+    <a class="btn main" href="game/">Mulai lari sekarang</a>
+  </section>
+</main>
+
+<footer>
+  <p>Grafik 3D-nya dibuat dengan three.js. Tokoh, jalanan, dan semua suara dibuat langsung oleh kode, jadi butuh beberapa detik untuk menyiapkan lapak saat game dibuka.</p>
+</footer>
+</body>
+</html>
