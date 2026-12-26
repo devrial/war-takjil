@@ -164,6 +164,7 @@ export const POSE = {
   jump(a, v) { a.fill(0); set(a, 'thL', 1.25); set(a, 'shL', -1.35); set(a, 'thR', -.35); set(a, 'shR', -.7 - v * .3); set(a, 'ftR', -.5); set(a, 'ftL', -.2); set(a, 'spine', -.12); set(a, 'chest', -.05); arms(a, .5, -.6, .6, .7, .68, .68); a[N + 1] = -.12; set(a, 'head', .12); },
   slide(a) { a.fill(0); set(a, 'thL', 1.55); set(a, 'shL', -.35); set(a, 'thR', 1.75); set(a, 'shR', -1.75); set(a, 'ftL', .2); set(a, 'spine', -.12); set(a, 'chest', -.18); set(a, 'neck', -.25); set(a, 'head', -.25); arms(a, -.9, .5, .5, .7, .45, 1.05); a[N] = -.72; a[N + 1] = .52; },
   fall(a, t) { a.fill(0); const w = Math.sin(t * 22); set(a, 'thL', .9 + w * .25); set(a, 'shL', -1.2); set(a, 'thR', .1 - w * .25); set(a, 'shR', -.9); set(a, 'spine', -.45); set(a, 'chest', -.3, w * .2); set(a, 'head', .4); arms(a, 1.5 + w * .4, 1.3 - w * .4, .5, .4, .6, .6); a[N] = -.2; a[N + 1] = -.42; },
+  tuck(a, t) { a.fill(0); const w = Math.sin(t * 9) * .12; set(a, 'thL', 1.75 + w); set(a, 'shL', -1.95); set(a, 'thR', 1.55 - w); set(a, 'shR', -1.7); set(a, 'spine', -.42); set(a, 'chest', -.4, w); set(a, 'neck', -.3); set(a, 'head', -.3); arms(a, 1.05 + w, .9 - w, 1.5, 1.6, .3, .3); a[N] = -.5; },
   idle(a, t) { a.fill(0); const b = Math.sin(t * 1.7); set(a, 'chest', .02 + b * .015, .05); set(a, 'neck', 0, .06); set(a, 'head', .05, .16 * Math.sin(t * .5)); arms(a, .05 + b * .02, .5, .16, 1.55, .05, .05); set(a, 'thL', .05, 0, -.05); set(a, 'thR', -.02, 0, .06); set(a, 'shL', -.08); a[N] = -.004; },
   cheer(a, t) { a.fill(0); const b = Math.abs(Math.sin(t * 5)); arms(a, 2.6, 2.7 + b * .2, .4, .3, .3, .3); set(a, 'thL', .2 * b); set(a, 'shL', -.4 * b); set(a, 'thR', .2 * b); set(a, 'shR', -.4 * b); set(a, 'chest', .1); set(a, 'head', .15); a[N] = b * .05; }
 };
@@ -171,6 +172,16 @@ export function applyPose(r, a, roll = 0) {
   for (const n of NAMES) { const i = I[n]; r.bones[n].rotation.set(a[i], a[i + 1], a[i + 2]); }
   r.bones.hips.position.y = (r.hipY ?? .94) * (1 + a[N] / .94); r.bones.hips.rotation.x += a[N + 1]; r.bones.hips.rotation.z += roll;
 }
+// Rolls a tucked body over the ground. spin: radians still to go, side: how far the roll leans to one side.
+// Whichever joint hangs lowest touches the road, so the body never sinks into it.
+const PAD = { head: .15, neck: .1, chest: .14, spine: .13, hips: .14, ftL: .08, ftR: .08, toL: .03, toR: .03 }, axis = new THREE.Vector3(), turn = new THREE.Quaternion(), at = new THREE.Vector3();
+export function rollBody(r, spin, side, floor) {
+  const h = r.bones.hips; h.quaternion.premultiply(turn.setFromAxisAngle(axis.set(1, 0, side).normalize(), spin)); r.root.updateMatrixWorld(true);
+  let low = 9; for (const n in r.bones) low = Math.min(low, at.setFromMatrixPosition(r.bones[n].matrixWorld).y - (PAD[n] ?? .06)); h.position.y += (floor - low) * floor01(r.pose);
+}
+// 1 while tucked, easing to 0 as the runner stands up again
+const floor01 = a => Math.min(1, Math.max(0, -a[N] / .3));
+export const rollStep = (spin, dt) => Math.max(0, spin - dt * (6.5 + spin * .5));
 export const mixPose = (a, b, k) => { for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * k; };
 export const newPose = () => new Float32Array(N + 2);
 

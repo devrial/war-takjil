@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LITE, setLite, U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSigns, makeSky, setTimeOfDay, Post, Mirror } from './gfx.js';
-import { loadHuman, poseHuman } from './human.js';
-import { makeRunner, POSE, applyPose, mixPose, newPose } from './people.js';
+import { loadHuman, poseHuman, hangBag } from './human.js';
+import { makeRunner, POSE, applyPose, mixPose, newPose, rollBody, rollStep } from './people.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
 import { initAudio, setSound, hold, play, music } from './audio.js';
@@ -143,7 +143,7 @@ const wanted = id => S?.order?.find(o => o.id === id && o.got < o.need);
 
 function reset() {
   for (const s of [items, obst]) { for (const o of s) { scene.remove(o.g); if (o.t) scene.remove(o.t); } s.clear(); } for (const d of debris) scene.remove(d.g); debris.length = 0; for (const [, g] of chunks) scene.remove(g); chunks.clear();
-  S = { R: rng(Date.now() & 0xffffff), dist: 0, x: 0, lane: 0, y: 0, vy: 0, ground: 0, speed: 0, time: LIMIT, phase: 0, slide: 0, stun: 0, safe: 0, roll: 0, air: 0, next: 46, nextO: 0, block: [-1, -1, -1], n: { list: 0, off: 0, hot: 0, trap: 0, order: 0, change: 0 }, bag: 0, nextHot: 330, streak: 0, lost: 0, land: 0, hitFx: 0, endT: 0, blockTruck: 0, last: 11 };
+  S = { R: rng(Date.now() & 0xffffff), dist: 0, x: 0, lane: 0, y: 0, vy: 0, ground: 0, speed: 0, time: LIMIT, phase: 0, slide: 0, stun: 0, spin: 0, safe: 0, roll: 0, air: 0, next: 46, nextO: 0, block: [-1, -1, -1], n: { list: 0, off: 0, hot: 0, trap: 0, order: 0, change: 0 }, bag: 0, nextHot: 330, streak: 0, lost: 0, land: 0, hitFx: 0, endT: 0, blockTruck: 0, last: 11 };
   resetRivals(foes); newOrder(0); stream(0); drawScore();
 }
 const addObj = (set, o, src) => { o.g = src.clone(); o.g.position.set(o.lane * LANE, o.y ?? 0, -o.z); scene.add(o.g); set.add(o); return o; };
@@ -207,7 +207,7 @@ function teach(dt) {
   if (l.does === 'foe') { const f = foes[0]; f.lane = tut.lane; f.x = f.lane * LANE; f.y = f.vy = 0; f.stun = f.firm = f.slide = 0; f.n = Math.max(f.n, 2); f.v = tut.hold ? 0 : S.speed; f.d = S.dist + 1.55 - Math.max(0, left) * .8; }
   if (l.does === 'food' && S.lane === tut.lane) { if (S.dist > l.z + 1) teachNext(); return false; }
   if (tut.hold || left > 0) return tut.hold;
-  const w = wants(); tut.hold = true; S.stun = S.slide = 0; $('tipkey').textContent = KEYS[w]; $('tiptext').textContent = l.text; $('tipno').textContent = `Latihan ${tut.i + 1} dari ${LESSON.length}`; $('tip').dataset.dir = w; $('tip').hidden = false; $('say').className = ''; if (l.does === 'food') $('nota').classList.add('look'); play('tick'); return true;
+  const w = wants(); tut.hold = true; S.stun = S.slide = S.spin = 0; $('tipkey').textContent = KEYS[w]; $('tiptext').textContent = l.text; $('tipno').textContent = `Latihan ${tut.i + 1} dari ${LESSON.length}`; $('tip').dataset.dir = w; $('tip').hidden = false; $('say').className = ''; if (l.does === 'food') $('nota').classList.add('look'); play('tick'); return true;
 }
 // During a lesson only the move being taught does anything.
 function lessonMove(k) {
@@ -264,7 +264,7 @@ function foeTake(r, o) {
   if (o.hot) { play('bad'); say(`Keduluan ${r.name}! Yang terakhir diambil`, 'bad'); } else if (near > -2 && near < 14 && wanted(o.id) && clock > (S.quiet ?? 0)) { S.quiet = clock + 3; play('meh'); say(`Keduluan ${r.name}!`); }
 }
 function knock(r) {
-  r.stun = 1.3; r.firm = 9; r.tele = 0; r.cool = Math.min(r.cool, 3.5); r.v = 4; r.d = Math.min(r.d, S.dist - .7); const l = r.lane + (S.lane - S.prev); if (Math.abs(l) <= 1 && !blocked(obst, l, r.d)) r.lane = l; play('hit'); burst(r.root.position.clone().setY(1.2), 0xffc04a, 14); if (r.v > 0) r.slide = 0;
+  r.stun = 1.3; r.spin = calm ? 0 : Math.PI * 2; r.tilt = (S.prev - S.lane) * .5; r.firm = 9; r.tele = 0; r.cool = Math.min(r.cool, 3.5); r.v = 4; r.d = Math.min(r.d, S.dist - .7); const l = r.lane + (S.lane - S.prev); if (Math.abs(l) <= 1 && !blocked(obst, l, r.d)) r.lane = l; play('hit'); burst(r.root.position.clone().setY(1.2), 0xffc04a, 14); if (r.v > 0) r.slide = 0;
   if (r.n > 0) { r.n--; const w = S.order.filter(o => o.got < o.need); let z = S.dist + S.speed * .8 + 3; for (let i = 0; i < 4 && [...obst].some(o => o.lane === S.lane && Math.abs(o.z - z) < OBST[o.id].d + 2); i++) z += 4; const o = putItem(S.R() < .75 ? w[S.R() * w.length | 0].id : pickFood(), S.lane, z, 0, { free: 1 }); o.mine = 1; say(`${r.name} oleng, ${M.word}nya jatuh!`, 'good'); } else say(`${r.name} oleng!`, 'good'); drawScore();
 }
 const pickFood = () => M.food[S.R() * 8 | 0];
@@ -273,7 +273,7 @@ function shoved(r) {
   if (Math.abs(l) <= 1 && !blocked(obst, l, S.dist + 1, 3)) { S.prev = S.lane; S.lane = l; say(`Disenggol ${r.name}!`, 'bad'); } else if (S.bag > 0) { S.bag--; r.n++; say(`${r.name} nyomot satu ${M.word} dari kresek!`, 'bad'); } drawScore();
 }
 function hit(o) {
-  const t = OBST[o.id]; S.stun = 1; S.safe = 2.1; S.time -= HIT_COST; S.speed = 3.5; S.streak = 0; S.hitFx = 1; S.slide = 0; play('hit'); if (t.move) play(t.call ?? 'horn');
+  const t = OBST[o.id]; S.stun = 1; S.spin = calm ? 0 : Math.PI * 4; S.safe = 2.1; S.time -= HIT_COST; S.speed = 3.5; S.streak = 0; S.hitFx = 1; S.slide = 0; play('hit'); if (t.move) play(t.call ?? 'horn');
   let lost = 0; for (const q of S.order) while (q.got > 0 && lost < 1) { q.got--; S.n.list--; S.bag--; S.money = Math.min(S.budget, S.money + Math.ceil(priceOf(q.id) / 2)); lost++; const g = lib.item[q.id].clone(); g.position.set(S.x, S.y + 1.1, -S.dist); fling(g, 1); }
   if (t.h || t.slide) { obst.delete(o); fling(o.g, 2.2); }
   else if (t.plat) S.lane = S.prev !== undefined && S.prev !== S.lane ? S.prev : S.lane || 1;
@@ -313,13 +313,13 @@ function run(dt) {
   if (s.dist >= GOAL - 7) finish(true); else if (s.time <= 0) { s.time = 0; finish(false); }
 }
 function animate(dt) {
-  const s = S, h = hero, k = 1 - Math.exp(-dt * 16); if (st === 'menu') POSE.idle(pTarget, clock);
+  const s = S, h = hero, k = 1 - Math.exp(-dt * 16); s.spin = rollStep(s.spin, s.y > s.ground + .1 || s.slide > 0 ? dt * 2 : dt); if (st === 'menu') POSE.idle(pTarget, clock);
   else if (st === 'end') s.arrived ? (s.speed > 1 ? POSE.run(pTarget, s.phase, .7, h.w) : POSE.cheer(pTarget, clock)) : s.speed > 1 ? POSE.run(pTarget, s.phase, .6, h.w) : POSE.idle(pTarget, clock);
-  else if (s.stun > .15) POSE.fall(pTarget, clock); else if (s.slide > 0 && s.y < s.ground + .5) POSE.slide(pTarget); else if (s.y > s.ground + .12) POSE.jump(pTarget, s.vy / 9); else POSE.run(pTarget, s.phase, 1, h.w);
+  else if (s.spin > .55) POSE.tuck(pTarget, clock); else if (s.stun > .15 && s.spin <= 0) POSE.fall(pTarget, clock); else if (s.slide > 0 && s.y < s.ground + .5) POSE.slide(pTarget); else if (s.y > s.ground + .12) POSE.jump(pTarget, s.vy / 9); else POSE.run(pTarget, s.phase, 1, h.w);
   const o = s.phase; s.phase += dt * (5.2 + s.speed * .62) * (s.speed > .3 ? 1 : 0); if (Math.floor(o / Math.PI) !== Math.floor(s.phase / Math.PI) && s.y <= s.ground + .02 && s.slide <= 0 && s.speed > 2) play('step');
-  const running = pTarget && st === 'run' && s.stun <= .15 && s.slide <= 0 && s.y <= s.ground + .12; s.blend = running ? Math.min(1, (s.blend ?? 0) + dt * 6) : 0; mixPose(h.pose, pTarget, running ? Math.max(k, s.blend) : k); if (h.human) poseHuman(h, s.roll, s.speed > 1 && (running || st === 'end'), s.phase, dt); else applyPose(h, h.pose, s.roll);
-  h.root.position.set(s.x, s.y, -s.dist); h.root.rotation.y = s.roll * .9 + (st === 'menu' ? -.5 : 0); const b = clamp((s.n.list + s.n.off) / 14); h.bag.scale.setScalar(lerp(h.bag.scale.x, s.n.list + s.n.off ? .75 + b * .75 : .001, k)); if (!h.human) h.bag.rotation.set(-h.bones.faL.rotation.x - h.bones.uaL.rotation.x + Math.sin(s.phase) * .3, 0, 0);
-  h.root.visible = !(st === 'run' && s.safe > 0 && s.stun <= 0 && (clock * 14 | 0) % 2);
+  const running = pTarget && st === 'run' && s.stun <= .15 && s.spin <= 0 && s.slide <= 0 && s.y <= s.ground + .12; s.blend = running ? Math.min(1, (s.blend ?? 0) + dt * 6) : 0; mixPose(h.pose, pTarget, running ? Math.max(k, s.blend) : k); if (h.human) poseHuman(h, s.roll, s.speed > 1 && (running || st === 'end'), s.phase, dt); else applyPose(h, h.pose, s.roll);
+  h.root.position.set(s.x, s.y, -s.dist); h.root.rotation.y = s.roll * .9 + (st === 'menu' ? -.5 : 0); if (s.spin > 0) { rollBody(h, s.spin, .22, s.y); if (h.human) hangBag(h, s.phase); } const b = clamp((s.n.list + s.n.off) / 14); h.bag.scale.setScalar(lerp(h.bag.scale.x, s.n.list + s.n.off ? .75 + b * .75 : .001, k)); if (!h.human) h.bag.rotation.set(-h.bones.faL.rotation.x - h.bones.uaL.rotation.x + Math.sin(s.phase) * .3, 0, 0);
+  h.root.visible = !(st === 'run' && s.safe > 0 && s.stun <= 0 && s.spin <= 0 && (clock * 14 | 0) % 2);
 }
 // The part of the screen a panel leaves free: beside it on wide screens, above it on tall ones.
 const view = { x: 0, y: 0 };
@@ -420,7 +420,7 @@ function menu() { st = 'menu'; tut = null; $('tip').hidden = true; $('nota').cla
 function start(again) { if (swapping) return; initAudio(); hold(false); const from = st === 'menu'; if (!from) reset(); else { S.next = 46; } st = 'run'; tCam = 1.4; S.speed = 2; show(''); hudT = ''; drawHud(); music(true, M.night); say('Ambil yang ada di nota!', 'good'); document.activeElement?.blur?.(); if (!from) { camP.set(0, 5, 9); S.look = null; } tut = null; $('tip').hidden = true; if (needLesson(again)) { teachStart(); say('Latihan dulu sebentar', 'good'); } }
 function pause() { if (st !== 'run') return; st = 'pause'; hold(true); show('paused'); $('resume').focus(); }
 function resume() { if (st !== 'pause') return; hold(false); st = 'run'; last = performance.now(); show(''); document.activeElement?.blur?.(); }
-function finish(arrived) { st = 'end'; S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
+function finish(arrived) { st = 'end'; S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.spin = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
 function result() {
   const n = S.n, rk = rank(), sec = S.arrived ? Math.floor(S.time) : 0, rows = [['Sesuai pesanan', n.list, PTS.list], ['Di luar pesanan', n.off, PTS.off], ['Rebutan sisa 1', n.hot, PTS.hot], [M.night ? 'Ga bisa dimakan' : 'Bukan takjil', n.trap, PTS.trap], ['Nota lengkap', n.order, PTS.order], ['Kembalian (ribu)', n.change, PTS.change]]; if (RANK[rk - 1]) rows.push([`Juara ${rk} rebutan`, 1, RANK[rk - 1]]); if (S.arrived) rows.push(['Sampai rumah', 1, PTS.home], ['Sisa waktu (detik)', sec, PTS.sec]);
   const tot = rows.reduce((a, r) => a + r[1] * r[2], 0), old = store.get(M.best, null), f = x => x.toLocaleString('id-ID'); if (old === null || tot > old) store.set(M.best, tot);

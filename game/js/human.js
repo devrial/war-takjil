@@ -37,6 +37,9 @@ export function poseHuman(r, roll, on, phase, dt) {
     for (let i = 0; i < J; i++) { qa.fromArray(run, (f0 * J + i) * 4); qb.fromArray(run, (f1 * J + i) * 4); list[i].quaternion.slerp(qa.slerp(qb, u), e); }
     r.bones.hips.position.y = lerp(r.bones.hips.position.y, lerp(hip[f0], hip[f1], u), e); r.bones.hips.rotation.z += roll * e;
   } else for (const n of ['clL', 'clR', 'toL', 'toR']) r.bones[n].quaternion.identity();
-  // the takjil bag always hangs straight down from the hand
+  hangBag(r, phase);
+}
+// the takjil bag always hangs straight down from the hand
+export function hangBag(r, phase) {
   qc.identity(); for (const n of ['hips', 'spine', 'chest', 'clL', 'uaL', 'faL', 'haL']) qc.multiply(r.bones[n].quaternion); r.bag.quaternion.copy(qc.invert()).multiply(qa.setFromAxisAngle(UP, Math.sin(phase) * .3));
 }
