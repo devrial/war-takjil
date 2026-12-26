@@ -29,6 +29,29 @@ Butuh internet, karena three.js dan font diambil dari CDN.
 | Meluncur | panah bawah atau S | usap ke bawah |
 | Jeda | P atau Esc | tombol Jeda |
 
+## Memasang banner iklan
+
+Di jalan ada dua tempat banner: papan di pinggir kanan dan spanduk di atas jalan. Isinya diatur dari `game/papan/daftar.json`, tanpa mengubah kode. Simpan gambarnya di folder `game/papan/`, lalu tambahkan ke daftar:
+
+```json
+{
+  "kontak": "DM Instagram @akunmu",
+  "iklan": [
+    { "nama": "Nama Usaha", "papan": "usaha-papan.webp", "spanduk": "usaha-spanduk.webp", "sampai": "2027-03-19" },
+    { "nama": "Nama Usaha Lain", "teks": "Katering buka puasa", "kontak": "WA 08xx", "warna": "#0f5b49", "tinta": "#ffe7a3" }
+  ]
+}
+```
+
+- Ukuran gambar: papan 1024 x 512, spanduk 1024 x 256. Format WebP, JPG, atau PNG.
+- Tanpa gambar, game menulis `nama`, `teks`, dan `kontak` sendiri dengan warna latar `warna` dan warna huruf `tinta`.
+- `mulai` dan `sampai` (tahun-bulan-tanggal) boleh dikosongkan. Lewat tanggal `sampai`, banner hilang sendiri.
+- `"map": "sore"` atau `"map": "sahur"` membatasi banner ke satu map. `"papan": false` atau `"spanduk": false` mematikan salah satu tempatnya.
+- Banner tampil bergiliran, dan urutan awalnya diacak setiap main.
+- Kalau daftarnya kosong, sebagian tempat menampilkan tulisan "Pasang banner di sini" ditambah `kontak` paling atas.
+
+Form buat pemilik usaha ada di `pasang.html`. Isiannya masuk ke Google Sheets, dan skrip di `alat/form-banner/` mengirim yang sudah dicentang ke `game/papan/`. Cara menyiapkannya ada di `alat/form-banner/PANDUAN.md`.
+
 ## Isi folder
 
 - `index.html`, `style.css`: halaman website
@@ -42,5 +65,9 @@ Butuh internet, karena three.js dan font diambil dari CDN.
 - `game/aset/`: model, tekstur, dan gerakan lari dari [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (lisensi MIT, warnanya diubah). Teks lisensinya ada di `game/aset/LICENSE-rocketbox.md`
 - `game/aset/permukaan/`: foto permukaan dari Poly Haven (lisensi CC0, diperkecil dan warnanya diubah): [asphalt_02](https://polyhaven.com/a/asphalt_02), [pavement_03](https://polyhaven.com/a/pavement_03), [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall), [roof_09](https://polyhaven.com/a/roof_09)
 - `game/js/props.js`: takjil, lapak, rintangan, rumah
+- `game/js/papan.js`: papan dan spanduk iklan, isinya dari `game/papan/daftar.json`
+- `game/js/lukis.js`: penggambar banner, dipakai game dan halaman form
 - `game/js/gfx.js`: tekstur, langit, pantulan, efek layar
 - `game/js/audio.js`: musik dan efek suara
+- `pasang.html`, `pasang.js`: halaman form pasang banner
+- `alat/form-banner/`: skrip Google Sheets untuk form itu dan panduannya

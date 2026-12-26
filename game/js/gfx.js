@@ -234,6 +234,9 @@ export function makeSigns() {
   S.forEach((s, i) => put(s, i % 4 * 512, (i >> 2) * 256, 512, 256)); WIDE.forEach((s, i) => put(s, i % 2 * 1024, 1536 + (i >> 1) * 256, 1024, 256));
   const t = canvasTex(c, true); MAT.sign = surface({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .12, roughness: .55, side: THREE.DoubleSide }, { back: .02 });
 }
+// Banner faces: brighter than the painted signs, because the low sun is always behind them.
+const adMats = [];
+export const adMat = cv => { const t = canvasTex(cv, true), m = surface({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .3, roughness: .7, vertexColors: false }, { back: .02 }); adMats.push(m); return m; };
 export const signUV = i => i < 24 ? [i % 4 / 4, 1 - ((i >> 2) + 1) / 8, .25, .125] : [(i - 24) % 2 / 2, 1 - (7 + (i - 24 >> 1)) / 8, .5, .125];
 
 /* ---------- sky ---------- */
@@ -286,7 +289,7 @@ export function setTimeOfDay(t, L, day = 'sore') {
     L.envI = lerp(a.env, b.env, k);
   }
   if (MAT.glow) {
-    MAT.glow.color.setScalar(1.6 + night * 4.2); MAT.sign.emissiveIntensity = .08 + night * .5;
+    MAT.glow.color.setScalar(1.6 + night * 4.2); MAT.sign.emissiveIntensity = .08 + night * .5; for (const m of adMats) m.emissiveIntensity = .3 + night * .4;
     for (let q = 0; q < 3; q++) MAT['fac' + q].emissiveIntensity = .35 + night * 1.7;
   }
   return night;

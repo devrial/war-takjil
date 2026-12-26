@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pasang banner usaha di game War takjil</title>
+<meta name="description" content="Isi form, lihat contohnya, lalu banner usaha lu tampil di pinggir jalan game War takjil setelah dicek.">
+<meta name="theme-color" content="#0c4a3c">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Lilita+One&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="pasang.js"></script>
+</head>
+<body class="pasang">
+<a class="skip" href="#isi">Langsung ke form</a>
+
+<header class="top">
+  <div class="awning" aria-hidden="true"></div>
+  <a class="back" href="./">War takjil</a>
+  <h1>Pasang banner usaha lu di jalanan game</h1>
+  <p>Papan di pinggir jalan dan spanduk di atas jalan, dilewati pemain di map Sore dan Sahur.</p>
+  <p class="price"><b>Gratis</b> selama masa perkenalan. Setelah itu Rp10.000 per minggu.</p>
+</header>
+
+<main id="isi">
+  <p id="tutup" class="note" hidden>Formnya belum dibuka. Lu tetap bisa coba bikin contoh bannernya di bawah.</p>
+
+  <form id="form" novalidate>
+    <fieldset>
+      <legend>Isi banner</legend>
+      <div class="pick">
+        <label><input type="radio" name="jenis" value="tulisan" checked> <span>Bikinin dari tulisan</span></label>
+        <label><input type="radio" name="jenis" value="gambar"> <span>Gua punya gambarnya</span></label>
+      </div>
+      <div class="field"><label for="nama">Nama usaha</label><input id="nama" name="nama" maxlength="24" required autocomplete="organization" aria-describedby="nama-e"><p class="err" id="nama-e"></p></div>
+      <div class="field"><label for="teks">Jualannya apa <small>boleh kosong</small></label><input id="teks" name="teks" maxlength="32" autocomplete="off"></div>
+      <div class="field"><label for="kontak">Kontak yang tampil di banner <small>boleh kosong</small></label><input id="kontak" name="kontak" maxlength="28" autocomplete="off" aria-describedby="kontak-i"><p class="hint" id="kontak-i">Dilihat semua pemain. Misalnya akun Instagram.</p></div>
+      <div id="gambar" hidden>
+        <div class="field"><label for="papan">Gambar papan</label><input id="papan" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="papan-i papan-e"><p class="hint" id="papan-i">Paling pas 1024 x 512 piksel. Ukuran lain tetap masuk utuh, sisanya diisi warna latar.</p><p class="err" id="papan-e"></p></div>
+        <div class="field"><label for="spanduk">Gambar spanduk <small>boleh kosong</small></label><input id="spanduk" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="spanduk-i spanduk-e"><p class="hint" id="spanduk-i">Paling pas 1024 x 256 piksel. Kalau kosong, spanduknya memakai tulisan.</p><p class="err" id="spanduk-e"></p></div>
+      </div>
+      <div class="field" role="radiogroup" aria-labelledby="warna-l"><span id="warna-l" class="lab">Warna</span><div class="cat" id="cat"></div></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Jadwal dan kontak</legend>
+      <div class="two">
+        <div class="field"><label for="mulai">Mulai tampil</label><input id="mulai" type="date" required aria-describedby="mulai-e"><p class="err" id="mulai-e"></p></div>
+        <div class="field"><label for="lama">Lamanya</label><select id="lama"><option value="1">1 minggu</option><option value="2">2 minggu</option><option value="4">4 minggu</option></select></div>
+      </div>
+      <div class="field"><label for="wa">Nomor WhatsApp</label><input id="wa" type="tel" inputmode="tel" required autocomplete="tel" maxlength="18" aria-describedby="wa-i wa-e"><p class="hint" id="wa-i">Cuma dilihat pengelola game, buat mengabari lu. Ga tampil di banner.</p><p class="err" id="wa-e"></p></div>
+      <div class="field"><label class="ok"><input id="setuju" type="checkbox" required aria-describedby="setuju-e"> <span>Usaha dan gambarnya punya gua atau gua boleh memakainya. Isinya bukan judi, pinjaman ilegal, rokok, atau konten dewasa.</span></label><p class="err" id="setuju-e"></p></div>
+      <div class="trap" aria-hidden="true"><label>Situs <input id="situs" tabindex="-1" autocomplete="off"></label></div>
+    </fieldset>
+
+    <button class="btn main" id="kirim">Kirim banner</button>
+    <p id="kabar" role="status"></p>
+  </form>
+
+  <aside aria-labelledby="contoh">
+    <h2 id="contoh">Begini nanti tampilannya</h2>
+    <figure class="board"><canvas id="c-papan" width="1024" height="512" role="img" aria-label="Contoh papan pinggir jalan"></canvas><figcaption>Papan di pinggir jalan</figcaption></figure>
+    <figure><canvas id="c-spanduk" width="1024" height="256" role="img" aria-label="Contoh spanduk di atas jalan"></canvas><figcaption>Spanduk di atas jalan</figcaption></figure>
+    <p>Setiap kiriman dicek dulu. Yang lolos masuk ke game dan tampil bergiliran dengan banner lain.</p>
+  </aside>
+</main>
+
+<section id="beres" class="done" tabindex="-1" hidden>
+  <h2>Banner lu sudah masuk</h2>
+  <p>Tinggal dicek. Kalau ada yang perlu ditanyakan, lu dikabari lewat WhatsApp.</p>
+  <a class="btn main" href="game/">Main War takjil</a>
+</section>
+</body>
+</html>

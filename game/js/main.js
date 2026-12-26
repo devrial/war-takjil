@@ -4,6 +4,7 @@ import { loadHuman, poseHuman, hangBag } from './human.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose, rollBody, rollStep } from './people.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
+import { loadAds, adsAt, adSamples, shuffleAds } from './papan.js';
 import { initAudio, setSound, hold, play, music } from './audio.js';
 
 const $ = id => document.getElementById(id), LANE = 2.5, CHUNKS = 43, GOAL = CHUNKS * CH, ZONE = [0, 13, 28], LIMIT = 150, HIT_COST = 6;
@@ -74,7 +75,7 @@ async function getHero(i) {
 }
 async function build() {
   let go; const cast = loadRivals(new Promise(r => { go = r; })); // downloads while the street is being built
-  await tick(); await makeMaterials(tick); go(); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await tick();
+  await tick(); await makeMaterials(tick); go(); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await loadAds(); await tick();
   sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
   await tick();
   await getHero(who ? 1 : 0); await tick();
@@ -90,7 +91,7 @@ async function build() {
 const F = [sideOffice, sidePasar, sideKampung, sideWarung], usable = (k, m) => k === m.mover || OBST[k].zones.some(z => m.zones.includes(z)) && (OBST[k].map ?? m.id) === m.id;
 // A map is built the first time it is chosen, so the menu never waits for a map nobody plays.
 async function pieces(m) {
-  if (ready[m.id]) return; const fresh = [], n = Q.dens < 1 ? 4 : 6;
+  if (ready[m.id]) return; const fresh = Object.keys(ready).length ? [] : adSamples(), n = Q.dens < 1 ? 4 : 6;
   if (!LITE) {
     const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), gd = new THREE.Mesh(new THREE.CircleGeometry(400, 24), new THREE.MeshBasicMaterial({ color: m.night ? 0x0b0d12 : 0x3a3028 })); gd.rotation.x = -Math.PI / 2; gd.position.y = -14; es.add(makeSky(), gd); const at = (t, d) => { setTimeOfDay(t, null, d); return pm.fromScene(es, .02, .1, 1000).texture; };
     lib.day ??= at(.2, 'sore'); lib.env ??= {}; lib.env[m.id] = Array.from({ length: 6 }, (_, i) => at(i / 5, m.id));
@@ -125,7 +126,7 @@ const pairOf = (i, m = M, n = lib.side[zoneOf(i, m)].length) => { const z = zone
 function chunk(i) {
   const g = new THREE.Group(), key = pairOf(i), z = key[0], [full, low] = lib.pair[key.join()].map(p => p.clone());
   full.traverse(o => { o.layers.set(2); o.castShadow = false; }); low.traverse(o => o.layers.set(3)); g.userData = { full, low, far: null }; const m = new THREE.Mesh(...lib.road[z]); m.layers.set(1); m.receiveShadow = true; g.add(full, low, m); if (z !== 2) g.add(lib.marks.clone());
-  const c = M.over(i); if (c) g.add(lib.cross[c].clone()); g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
+  const c = M.over(i); if (c) g.add(lib.cross[c].clone()); const ad = adsAt(i, z, M.id, c); if (ad) g.add(ad); g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
 }
 function stream(dist) { const a = Math.floor(dist / CH), lo = a - 1, hi = Math.min(CHUNKS - 1, a + Q.ahead); for (const [i, g] of chunks) if (i < lo || i > hi) { scene.remove(g); chunks.delete(i); } for (let i = lo; i <= hi; i++) if (!chunks.has(i)) chunk(i); for (const [i, g] of chunks) { const u = g.userData, far = i > a + (LITE ? 0 : Q.dens < 1 ? 1 : 2); if (far !== u.far) { u.far = far; u.full.visible = !far; u.low.traverse(o => { far ? o.layers.enable(2) : o.layers.disable(2); if (o.isMesh) { o.userData.cs ??= o.castShadow; o.castShadow = o.userData.cs && (!far || !!o.material.emissiveMap); } }); } } home.visible = dist > GOAL - Q.ahead * CH - 20; }
 
@@ -144,7 +145,7 @@ const wanted = id => S?.order?.find(o => o.id === id && o.got < o.need);
 function reset() {
   for (const s of [items, obst]) { for (const o of s) { scene.remove(o.g); if (o.t) scene.remove(o.t); } s.clear(); } for (const d of debris) scene.remove(d.g); debris.length = 0; for (const [, g] of chunks) scene.remove(g); chunks.clear();
   S = { R: rng(Date.now() & 0xffffff), dist: 0, x: 0, lane: 0, y: 0, vy: 0, ground: 0, speed: 0, time: LIMIT, phase: 0, slide: 0, stun: 0, spin: 0, safe: 0, roll: 0, air: 0, next: 46, nextO: 0, block: [-1, -1, -1], n: { list: 0, off: 0, hot: 0, trap: 0, order: 0, change: 0 }, bag: 0, nextHot: 330, streak: 0, lost: 0, land: 0, hitFx: 0, endT: 0, blockTruck: 0, last: 11 };
-  resetRivals(foes); newOrder(0); stream(0); drawScore();
+  shuffleAds(); resetRivals(foes); newOrder(0); stream(0); drawScore();
 }
 const addObj = (set, o, src) => { o.g = src.clone(); o.g.position.set(o.lane * LANE, o.y ?? 0, -o.z); scene.add(o.g); set.add(o); return o; };
 // price tags are small textures, made once per label
