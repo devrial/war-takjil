@@ -1,4 +1,15 @@
 {
   "kontak": "Daftar di devrial.github.io/war-takjil",
-  "iklan": []
+  "iklan": [
+    {
+      "id": "96d351a3",
+      "nama": "TES Banner",
+      "warna": "#fff4d6",
+      "tinta": "#7a1f12",
+      "mulai": "2026-12-26",
+      "sampai": "2027-01-01",
+      "teks": "Kiriman percobaan",
+      "papan": "96d351a3-papan.jpg"
+    }
+  ]
 }
