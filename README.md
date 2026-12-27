@@ -61,7 +61,8 @@ Form buat pemilik usaha ada di `pasang.html`. Isiannya masuk ke Google Sheets, d
 - `game/js/rivals.js`: perilaku empat saingan
 - `game/js/people.js`: gerakan semua tokoh, ransel, helm, dan tokoh cadangan
 - `game/js/human.js`: pemuat model pemain dan saingan
-- `game/js/vehicles.js`: bentuk mobil dan angkot
+- `game/js/warga.js`: orang di pinggir jalan, versi ringan dari enam tokoh game dengan warna baju berbeda (`orang.bin` dan `orang.webp` di `game/aset/`)
+- `game/js/vehicles.js`: bentuk mobil, angkot, motor, dan truk
 - `game/aset/`: model, tekstur, dan gerakan lari dari [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (lisensi MIT, warnanya diubah). Teks lisensinya ada di `game/aset/LICENSE-rocketbox.md`
 - `game/aset/permukaan/`: foto permukaan dari Poly Haven (lisensi CC0, diperkecil dan warnanya diubah): [asphalt_02](https://polyhaven.com/a/asphalt_02), [pavement_03](https://polyhaven.com/a/pavement_03), [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall), [roof_09](https://polyhaven.com/a/roof_09)
 - `game/js/props.js`: takjil, lapak, rintangan, rumah

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { LITE, MAT, TILE, rng, signUV, lerp } from './gfx.js';
 import { bystander } from './people.js';
-import { vehicle } from './vehicles.js';
+import { vehicle, motor, truck } from './vehicles.js';
+import { folk } from './warga.js';
 
 export const CH = 40; // chunk length in metres
 const V = THREE.Vector3, PI = Math.PI;
@@ -39,7 +40,10 @@ export class Kit {
     const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new V(lerp(a[0], b[0], t), lerp(a[1], b[1], t) - sag * 4 * t * (1 - t), lerp(a[2], b[2], t))); }
     return this.geo('plain', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 3), color);
   }
-  person(x, z, ry, o, y = 0) { return this.geo('plain', bystander(LO ? { ...o, c: LITE ? .15 : .1 } : { c: FOLK_C, ...o }), 0xffffff, x, y, z, { ry, sh: 1 }); }
+  person(x, z, ry, o, y = 0) {
+    const f = folk(o, x * 3.1 + z * 7.7 + this.m.elements[14] + this.m.elements[12], LO ? 3 : LITE ? 2 : FOLK_C > .05 && !(o.c < .03) ? 1 : 0); if (!f) return this.geo('plain', bystander(LO ? { ...o, c: LITE ? .15 : .1 } : { c: FOLK_C, ...o }), 0xffffff, x, y, z, { ry, sh: 1 });
+    for (const [mat, g, c] of f) this.geo(mat, g, c, x, y - (o.sit ? .34 : 0), z, { ry, sh: 1 }); return this;
+  }
   build(noShadow = '') {
     const G = new THREE.Group();
     for (const k in this.p) {
@@ -128,32 +132,46 @@ export const buildItem = id => { const k = new Kit(); G[id](k); return k.build('
 const SHIRTS = [0x2f6f8f, 0xb5472c, 0xd9a13b, 0x5b7f3a, 0x7a3b52, 0xe9e2d0, 0x314a6e, 0x8c8c86], VEILS = [0xe9ddc8, 0x9c5b6b, 0x3f6b66, 0x20242c, 0xc9a26a];
 const FOLK = Array.from({ length: 9 }, (_, i) => i & 1 ? { hijab: true, shirt: SHIRTS[i * 3 % 8], veil: VEILS[i % 5] } : { peci: i % 4 === 0, shirt: SHIRTS[i * 5 % 8] });
 const someone = (R, arm) => ({ ...FOLK[R() * 9 | 0], arm });
+// a bent, tapering limb in bark; p: [x, y, z, radius] from root to tip
+function limb(k, p, color) {
+  const n = LO ? 4 : LITE ? 6 : 10, m = LO ? p.length : (p.length - 1) * (LITE ? 1 : 3) + 1, C = new THREE.CatmullRomCurve3(p.map(q => new V(q[0], q[1], q[2]))), pos = [], uv = [], idx = [], X = new V(1, 0, 0), a = new V(), b = new V(), t = new V(), c = new V(); let len = 0; const L = C.getLength();
+  for (let i = 0; i < m; i++) {
+    const u = i / (m - 1), f = u * (p.length - 1), g = Math.min(p.length - 2, Math.floor(f)), r = lerp(p[g][3], p[g + 1][3], f - g); C.getPoint(u, c); C.getTangent(u, t); b.crossVectors(X, t).normalize(); a.crossVectors(t, b); len = u * Math.min(1, L / 2.4);
+    for (let j = 0; j <= n; j++) { const w = j / n * PI * 2, q = r * (LO ? 1 : 1 + .1 * Math.sin(w * 3 + u * 4)); pos.push(c.x + (a.x * Math.cos(w) + b.x * Math.sin(w)) * q, c.y + (a.y * Math.cos(w) + b.y * Math.sin(w)) * q, c.z + (a.z * Math.cos(w) + b.z * Math.sin(w)) * q); uv.push(.505 + .49 * Math.abs(1 - 2 * j / n), .005 + .49 * len); }
+  }
+  for (let i = 0; i < m - 1; i++) for (let j = 0; j < n; j++) { const o = i * (n + 1) + j, q = o + n + 1; idx.push(o, o + 1, q, o + 1, q + 1, q); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return k.geo('leaf', g, color, 0, 0, 0, { sh: 1 });
+}
 function tree(k, x, z, h, R, D, tint = 0xffffff) {
-  k.cyl('wood', .11, .2, h * .55, x, 0, z, 0x6b5138, { n: 8 }); for (let i = 0; i < 4; i++) { const a = R() * 6.28; k.cyl('wood', .035, .08, h * .34, x + Math.cos(a) * h * .07, h * .48, z + Math.sin(a) * h * .07, 0x6b5138, { rz: -Math.cos(a) * .7, rx: Math.sin(a) * .7, n: 6 }); }
-  const n = (LO ? 16 : 62 * D) | 0, c = new V(x, h * .8, z), g = new THREE.PlaneGeometry(1, 1), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setX(i, u.getX(i) * .5); const col = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const a = R() * 6.28, e = Math.acos(R() * 1.7 - .85), r = h * .3 * Math.cbrt(.3 + R() * .7), d = new V(Math.sin(e) * Math.cos(a), Math.cos(e) * .72, Math.sin(e) * Math.sin(a)), p = d.clone().multiplyScalar(r).add(c), s = h * (.17 + R() * .1) * (LO ? 1.8 : D < 1 ? 1.3 : 1);
-    const no = g.attributes.normal; for (let q = 0; q < 4; q++) no.setXYZ(q, 0, 0, 1); const before = k.p.leaf?.nor.length ?? 0; col.set(tint).multiplyScalar(lerp(.55, 1.15, (d.y + .72) / 1.44) * (.85 + R() * .3));
-    k.geo('leaf', g, col, p.x, p.y, p.z, { rx: R() * 3, ry: R() * 6, rz: R() * 6, s, sh: 1 }); d.y += .25; d.normalize(); const N = k.p.leaf.nor; for (let q = before; q < N.length; q += 3) { N[q] = d.x; N[q + 1] = d.y; N[q + 2] = d.z; }
+  const lean = (R() - .5) * .5, fork = h * .42, bark = 0xb9a88f, lobes = [[x + lean, h * .9, z, h * .2]], n = LO ? 3 : 5, a0 = R() * 6.28;
+  for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.28 + (R() - .5) * .5, d = h * (.17 + R() * .07); lobes.push([x + lean + Math.cos(a) * d, h * (.66 + R() * .16), z + Math.sin(a) * d, h * (.15 + R() * .04)]); }
+  limb(k, [[x, 0, z, h * .05], [x + lean * .1, h * .05, z, h * .031], [x + lean * .5, h * .24, z, h * .026], [x + lean * .9, fork, z, h * .024]], bark);
+  for (const [i, l] of lobes.entries()) if (!LO || i < 3) limb(k, [[x + lean * .9, fork - h * .02, z, h * .019], [lerp(x + lean * .9, l[0], .55), lerp(fork, l[1], .42), lerp(z, l[2], .55), h * .012], [l[0], l[1], l[2], h * .005]], bark);
+  const cards = (LO ? 16 : 60 * D) | 0, col = new THREE.Color(), up = new V(), side = new V(), out = new V(), d = new V(), M = new THREE.Matrix4(), E = new THREE.Euler();
+  for (let i = 0; i < cards; i++) {
+    const l = lobes[i % lobes.length], a = R() * 6.28, e = R() * 1.75 - .75, q = Math.sqrt(Math.max(0, 1 - e * e)), deep = !LO && i % 5 === 4; d.set(Math.cos(a) * q, e, Math.sin(a) * q); const s = l[3] * (LO ? 2.2 : D < 1 ? 1.7 : 1.45) * (.85 + R() * .3), r = l[3] * (deep ? .1 : .42);
+    up.copy(d).add(out.set(R() - .5, R() * .5 - .35, R() - .5)).normalize(); side.set(R() - .5, R() - .5, R() - .5).cross(up).normalize(); out.crossVectors(side, up); E.setFromRotationMatrix(M.makeBasis(side, up, out));
+    const g = new THREE.PlaneGeometry(1, 1).translate(0, .42, 0), u = g.attributes.uv, w = R() < .5 ? 0 : .5, f = R() < .5; for (let j = 0; j < 4; j++) u.setXY(j, (f ? 1 - u.getX(j) : u.getX(j)) * .496 + .002, u.getY(j) * .496 + .002 + w);
+    col.set(tint).multiplyScalar(deep ? .42 : lerp(.62, 1.2, clamp01((d.y + .75) * .45 + (l[1] / h - .66) * 1.1)) * (.86 + R() * .28)); const before = k.p.leaf?.nor.length ?? 0;
+    k.geo('leaf', g, col, l[0] + d.x * r, l[1] + d.y * r * .85, l[2] + d.z * r, { rx: E.x, ry: E.y, rz: E.z, s, sh: 1 });
+    // round shading: the lobe's own direction, mixed with the direction from the middle of the crown
+    d.multiplyScalar(.7).add(out.set(l[0] - x, l[1] - h * .7, l[2] - z).multiplyScalar(2 / h)); d.y += .25; d.normalize(); const N = k.p.leaf.nor; for (let j = before; j < N.length; j += 3) { N[j] = d.x; N[j + 1] = d.y; N[j + 2] = d.z; }
   }
 }
+const clamp01 = v => Math.min(1, Math.max(0, v));
 function palm(k, x, z, h, R) {
-  k.cyl('wood', .1, .19, h, x, 0, z, 0x8a7358, { n: 8 }); const g = new THREE.PlaneGeometry(3.4, 1.7, 7, 1), p = g.attributes.position, u = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) { const t = (p.getX(i) + 1.7) / 3.4; u.setX(i, .5 + u.getX(i) * .5); p.setXYZ(i, t * 3.2, Math.sin(t * 2.3) * .75 - t * t * 1.5 - Math.abs(p.getY(i)) * .28, p.getY(i)); } g.computeVertexNormals();
-  for (let i = 0; i < 13; i++) k.geo('leaf', g, 0xe8efd0, x, h, z, { ry: i * 2.4 + R(), rz: (R() - .35) * .6, sh: 1 }); for (let i = 0; i < 5; i++) k.ball('plain', .15, x + Math.cos(i * 1.3) * .22, h - .25, z + Math.sin(i * 1.3) * .22, 0x6f8a35);
+  const a = R() * 6.28, bx = Math.cos(a) * h * .07, bz = Math.sin(a) * h * .07; limb(k, [[x, 0, z, .24], [x + bx * .1, h * .06, z + bz * .1, .16], [x + bx * .45, h * .5, z + bz * .45, .125], [x + bx, h, z + bz, .1]], 0xd8c7a8);
+  const g = new THREE.PlaneGeometry(3.4, 1.5, LO ? 3 : 7, 2), p = g.attributes.position, u = g.attributes.uv; // folded along the rib, hanging at the tip
+  for (let i = 0; i < p.count; i++) { const t = (p.getX(i) + 1.7) / 3.4; u.setXY(i, .505 + u.getX(i) * .49, .5 + u.getY(i) * .5); p.setXYZ(i, t * 3.2 - t * t * .5, Math.sin(t * 2.3) * .75 - t * t * 1.7 - Math.abs(p.getY(i)) * .5, p.getY(i)); } g.computeVertexNormals();
+  for (let i = 0; i < 16; i++) k.geo('leaf', g, i > 12 ? 0xc9b06a : i & 1 ? 0xe8efd0 : 0xcfdcb0, x + bx, h, z + bz, { ry: i * 2.4 + R() * .5, rz: i > 12 ? -1.1 - R() * .2 : (R() - .25) * .75, s: .9 + R() * .2, sh: 1 }); for (let i = 0; i < 5; i++) k.ball('plain', .13, x + bx + Math.cos(i * 1.3) * .2, h - .22 - (i & 1) * .1, z + bz + Math.sin(i * 1.3) * .2, i & 1 ? 0x7d8f3c : 0x5f7a2f);
 }
 function lamp(k, x, z, h, d = -1) { k.cyl('chrome', .05, .085, h, x, 0, z, 0x4a5254, { n: 8 }); k.box('chrome', 1.5, .06, .08, x + d * .7, h - .06, z, 0x4a5254); k.box('chrome', .62, .1, .24, x + d * 1.45, h - .08, z, 0x4a5254); k.box('glow', .52, .03, .18, x + d * 1.45, h - .11, z, 0xffc477); }
 function pole(k, x, z, h = 7.4) {
   k.cyl('plaster', .1, .15, h, x, 0, z, 0x9a948a, { n: 8 }); k.box('metal', 1.5, .09, .09, x, h - .5, z, 0x6d6a64); k.box('metal', 1.1, .09, .09, x, h - 1, z, 0x6d6a64); k.box('metal', .4, .55, .3, x - .28, h - 2.2, z, 0x9aa09f); k.geo('plain', new THREE.TorusGeometry(.26, .03, 5, 14), 0x15130f, x + .16, h - 1.5, z, { ry: .3 });
 }
 function car(k, x, z, ry, color, kind = 0) { vehicle(k, kind === 1 ? 'angkot' : kind === 2 ? 'hatch' : 'mpv', x, z, ry, color, LO); }
-function bike(k, x, z, ry, color, rider) {
-  k.at(x, 0, z, ry, () => {
-    for (const s of [-1, 1]) { k.geo('plain', new THREE.TorusGeometry(.26, .055, LO ? 3 : 6, LO ? 8 : 16), 0x141416, 0, .31, s * .6, { ry: PI / 2 }); k.cyl('chrome', .15, .15, .05, 0, .285, s * .6, 0x9a9d9f, { rz: PI / 2 }); }
-    k.geo('gloss', new THREE.CapsuleGeometry(.14, .5, 4, 10), color, 0, .62, .3, { rx: 1.3 }); k.geo('gloss', new THREE.CapsuleGeometry(.13, .42, 4, 10), color, 0, .62, -.42, { rx: 1.75 }); k.box('gloss', .26, .5, .08, 0, .52, -.62 + .92 + .1, color, { rx: -.3 }); k.box('plain', .27, .1, .72, 0, .76, -.3, 0x17181a);
-    k.cyl('chrome', .03, .03, .62, 0, .35, .5, 0x8d9092, { rx: -.4, n: 6 }); k.cyl('plain', .022, .022, .66, 0 - 0, .68, .36, 0x17181a, { rz: PI / 2, n: 6 }); k.box('gloss', .24, .22, .16, 0, .84, .42, color); k.ball('glow', .085, 0, .95, .5, 0xfff1cc, { s: [1, .8, .5] }); k.box('glow', .16, .07, .04, 0, .68, -.72, 0xb0120a);
-    if (rider) k.person(0, -.12, PI, { sit: 1, arm: 'front', shirt: rider, helm: 0x24343c }, .2);
-  });
+function bike(k, x, z, ry, color, rider, who) {
+  motor(k, x, z, ry, color, LO); if (rider) k.at(x, 0, z, ry, () => k.person(0, -.27, PI, { sit: 1, arm: 'front', shirt: rider, helm: color, who }, .31));
 }
 function gerobak(k, x, z, ry, color, sg) {
   k.at(x, 0, z, ry, () => {
@@ -204,7 +222,7 @@ function house(k, x, z, w, R, D) { // faces the road at -x
   k.box('wood', .1, 2.1, .95, x + 1.96, .16, z, 0x6b4327); for (const q of [-1, 1]) { const Z = z + q * w * .29; k.box('wood', .1, 1.35, 1.35, x + 1.96, 1.0, Z, 0xf3ede0); k.box('glow', .11, 1.12, 1.12, x + 1.95, 1.11, Z, new THREE.Color(0xffb35e).multiplyScalar(.3)); for (const e of [-.3, 0, .3]) k.box('wood', .13, 1.15, .05, x + 1.94, 1.1, Z + e, 0xf3ede0); }
   k.ball('glow', .09, x + 1.0, 2.62, z, 0xffd9a0); // front wall and gate
   for (const q of [-1, 1]) { const L = w / 2 - .9, Z = z + q * (.9 + L / 2 + .35); k.box('plaster', .16, .95, L, x - 1.3, 0, Z, wall); k.box('plaster', .24, .08, L + .06, x - 1.3, .95, Z, 0xcfc4ae); k.box('plaster', .32, 1.45, .32, x - 1.3, 0, z + q * 1.12, 0xe6dcc6); k.ball('glow', .11, x - 1.3, 1.57, z + q * 1.12, 0xffd9a0); }
-  for (let i = 0; i < 9 * D; i++) { const px = x - .9 + R() * .6, pz = z + (R() < .5 ? -1 : 1) * (1.3 + R() * (w / 2 - 1.4)); k.cyl('plain', .17, .12, .26, px, 0, pz, [0xa8512f, 0xefece4, 0x2c2c2e][R() * 3 | 0], { n: 10 }); const g = new THREE.PlaneGeometry(.7, .7), u = g.attributes.uv; for (let q = 0; q < 4; q++) u.setX(q, u.getX(q) * .5); for (let q = 0; q < 3; q++) k.geo('leaf', g, 0xffffff, px, .5, pz, { ry: q * 1.05 + R(), rx: -.2 }); }
+  for (let i = 0; i < 9 * D; i++) { const px = x - .9 + R() * .6, pz = z + (R() < .5 ? -1 : 1) * (1.3 + R() * (w / 2 - 1.4)); k.cyl('plain', .17, .12, .26, px, 0, pz, [0xa8512f, 0xefece4, 0x2c2c2e][R() * 3 | 0], { n: 10 }); const g = new THREE.PlaneGeometry(.7, .7), u = g.attributes.uv; for (let q = 0; q < 4; q++) u.setXY(q, u.getX(q) * .5, u.getY(q) * .5); for (let q = 0; q < 3; q++) k.geo('leaf', g, 0xffffff, px, .5, pz, { ry: q * 1.05 + R(), rx: -.2 }); }
 }
 const ground = (k, x, w, color, mat = 'paving', z = -CH / 2, y = 0) => k.box(mat, w, .14, CH, x + w / 2, y, z, color);
 const curb = (k, x) => { for (let i = 0; i < 40; i++) k.box('plain', .16, .17, .98, x, 0, -.5 - i, i & 1 ? 0xe9e6dc : 0x25272a); };
@@ -289,7 +307,7 @@ export function homeEnd(R = rng(9), D = 1) { // closes the street at z = 0, faci
   for (const x of [-4.2, 4.2]) { k.box('wood', 2.2, 1.6, .1, x, 1.1, z + .02, 0xfbf6ea); k.box('glow', 1.9, 1.3, .08, x, 1.25, z + .05, new THREE.Color(0xffa850).multiplyScalar(.22)); for (const e of [-.6, 0, .6]) k.box('wood', .06, 1.4, .1, x + e, 1.2, z + .08, 0xfbf6ea); } for (const x of [-3.4, 0, 3.4]) k.ball('glow', .13, x, 2.75, z + 1.6, 0xffd9a0);
   for (const s of [-1, 1]) { k.box('plaster', 11, 1.1, .2, s * 8, 0, -4.2, 0xf3deae); k.box('plaster', 11, .1, .3, s * 8, 1.1, -4.2, 0x8a5a3c); k.box('plaster', .45, 1.9, .45, s * 2.4, 0, -4.2, 0xfbf6ea); k.ball('glow', .17, s * 2.4, 2.06, -4.2, 0xffd9a0); }
   k.box('wood', 2.6, .08, 1.3, 3.9, .95, -7.4, 0x8a5e38); for (const a of [-1.1, 1.1]) for (const b of [-.5, .5]) k.box('wood', .08, .85, .08, 3.9 + a, .1, -7.4 + b, 0x8a5e38); scatter(14, .55, 4, (a, b, r) => k.cyl('gloss', .08, .06, .16, 3.9 + a * 1.9, 1.03, -7.4 + b, [0xd7263d, 0xf4efe0, 0x4c9a2a, 0xe9a21a][r() * 4 | 0], { n: 10 }));
-  k.person(-1.3, -7.2, PI, { hijab: true, shirt: 0x9c5b6b, veil: 0xe9ddc8, arm: 'up', c: .022 }, .12); k.person(1.35, -7.4, PI, { peci: true, shirt: 0xf4f1e8, pants: 0x4b2d5a, arm: 'up', c: .022 }, .12); k.geo('plain', bystander({ shirt: 0xe9a21a, arm: 'up', c: .022 }), 0xffffff, .2, .12, -6.6, { ry: PI, s: .62 });
+  k.person(-1.3, -7.2, PI, { hijab: true, shirt: 0x9c5b6b, veil: 0xe9ddc8, arm: 'up', c: .022 }, .12); k.person(1.35, -7.4, PI, { peci: true, shirt: 0xf4f1e8, pants: 0x4b2d5a, arm: 'up', c: .022 }, .12); k.person(.2, -6.6, PI, { who: 14, shirt: 0xe9a21a, arm: 'up', c: .022 }, .12);
   tree(k, -9, -8, 7.5, R, D, 0xe9ffd0); palm(k, 10, -9, 9.5, R); palm(k, -13, -15, 11, R); k.wire([-6, 3.4, -4.4], [6, 3.4, -4.4], .4); for (let i = 1; i < 16; i++) { const t = i / 16; k.ball('glow', .06, lerp(-6, 6, t), 3.33 - 1.6 * t * (1 - t), -4.4, 0xffc266); } for (const s of [-1, 1]) k.cyl('wood', .04, .05, 3.5, s * 6, 0, -4.4, 0x7a5a3a);
   return k.build();
 }
@@ -307,10 +325,8 @@ export const OBST = {
   gerobak: { d: 1.2, top: 2.2, zones: [0, 1, 2, 3], make(k) { gerobak(k, 0, 0, 0, 0x2f7d5b, 8); k.person(0, -1.2, PI, { peci: true, shirt: 0xd9a13b, arm: 'front' }); } },
   angkot: { d: 2.3, top: 2, zones: [0, 1, 3], make(k) { car(k, 0, 0, PI, 0x2b8cc4, 1); } },
   motorP: { d: 1.1, top: 1.4, zones: [1, 2, 3], make(k) { bike(k, -.45, 0, .2, 0x9c1f1f); bike(k, .45, .1, .1, 0x20405f); } },
-  ojek: { d: 1.1, top: 1.7, zones: [], move: .55, make(k) { bike(k, 0, 0, 0, 0x1f8a4c, 0x1f8a4c); k.box('glow', .02, .01, .01, 0, .9, .55, 0xffffff); } },
-  truk: { d: 8, plat: 1.75, zones: [0, 1, 3], make(k) { // ramp, then a flat bed you can run on
-    k.box('wood', 1.7, .1, 5.05, 0, .82, 5.5, 0xb98b52, { rx: .345 }); for (let i = 0; i < 9; i++) k.box('wood', 1.7, .05, .1, 0, .14 + i * .19, 7.65 - i * .53, 0x7d5a38, { rx: .345 }); k.box('wood', 2.1, .16, 11, 0, 1.59, -2.4, 0xa8794a); k.box('metal', 2.12, .6, 11, 0, .98, -2.4, 0x2a6b9a); for (let i = 0; i < 11; i++) k.box('gloss', .19, .16, .04, -.95 + i * .19, 1.58, 3.12, i & 1 ? 0x18191b : 0xffc414);
-    for (const s of [-1, 1]) for (const z of [1.6, .6, -4.6, -5.6]) k.cyl('plain', .48, .48, .3, s * .85, 0, z, 0x141416, { rz: PI / 2, n: 18 }); k.box('gloss', 2.1, 1.45, 1.9, 0, .4, -7.05, 0xd84a2b); k.box('glow', .2, .2, .05, -.8, 1.1, 3.13, 0xb0120a); k.box('glow', .2, .2, .05, .8, 1.1, 3.13, 0xb0120a); } },
+  ojek: { d: 1.1, top: 1.7, zones: [], move: .55, make(k) { bike(k, 0, 0, 0, 0x1f8a4c, 0x1f8a4c, 16); } },
+  truk: { d: 8, plat: 1.75, zones: [0, 1, 3], make(k) { truck(k, 0xc8402a); } }, // ramp, then a flat bed you can run on
 };
 export const buildObst = id => { const k = new Kit(); OBST[id].make(k); return k.build(); };
 export const platH = z => z > 3 ? (z > 8 ? 0 : (8 - z) / 5 * 1.75) : z > -8 ? 1.75 : 0; // height by local z on the truck

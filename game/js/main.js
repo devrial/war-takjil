@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LITE, setLite, U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSigns, makeSky, setTimeOfDay, Post, Mirror } from './gfx.js';
 import { loadHuman, poseHuman, hangBag } from './human.js';
+import { loadFolk } from './warga.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose, rollBody, rollStep } from './people.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
@@ -74,8 +75,8 @@ async function getHero(i) {
   return heroes[i] ??= h;
 }
 async function build() {
-  let go; const cast = loadRivals(new Promise(r => { go = r; })); // downloads while the street is being built
-  await tick(); await makeMaterials(tick); go(); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await loadAds(); await tick();
+  let go; const lit = new Promise(r => { go = r; }), cast = loadRivals(lit), crowd = loadFolk(lit); // downloads while the street is being built
+  await tick(); await makeMaterials(tick); go(); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await Promise.all([loadAds(), crowd]); await tick();
   sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
   await tick();
   await getHero(who ? 1 : 0); await tick();

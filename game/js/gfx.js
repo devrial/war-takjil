@@ -117,6 +117,7 @@ const surface = ({ roughness, metalness, envMapIntensity, normalScale, roughness
   : new THREE.MeshStandardMaterial(Object.fromEntries(Object.entries({ vertexColors: true, roughness, metalness, envMapIntensity, normalScale, roughnessMap, metalnessMap, ...o }).filter(e => e[1] !== undefined))), { ...p, lit: 1 });
 export const MAT = {};
 export const skinMat = (map, normalMap) => surface({ map, normalMap: normalMap ?? undefined, vertexColors: false, roughness: .95, envMapIntensity: .8 }, { rim: .07 });
+export const folkMat = map => surface({ map, roughness: .92, envMapIntensity: .8 }, { rim: .07 });
 export const TILE = { plaster: 3, roof: 3.2, metal: 1.4, wood: 1.1, fabric: .8, paving: 2, aspal: 4, concrete: 3 };
 
 export async function makeMaterials(step) {
@@ -194,18 +195,24 @@ export async function makeMaterials(step) {
     MAT['fac' + q] = std({ map: canvasTex(a, true), emissiveMap: canvasTex(e, true), emissive: 0xffffff, emissiveIntensity: .5, roughnessMap: rt, metalnessMap: rt, metalness: 1, roughness: 1, envMapIntensity: 1.2 });
   }); await step();
 
-  // foliage atlas: left half leaf cluster, right half palm frond
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d');
-  for (let i = 0; i < 520; i++) {
-    const a = R() * 6.28, d = Math.sqrt(R()) * 205, s = 17 + R() * 20, l = 40 + R() * 45 - d * .06; x.save(); x.translate(256 + Math.cos(a) * d, 256 + Math.sin(a) * d); x.rotate(R() * 6.28);
-    x.fillStyle = `hsl(${62 + R() * 40},${30 + R() * 25}%,${l * .62}%)`; x.beginPath(); x.moveTo(-s, 0); x.quadraticCurveTo(0, -s * .55, s, 0); x.quadraticCurveTo(0, s * .55, -s, 0); x.fill();
-    x.strokeStyle = 'rgba(255,255,220,.25)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(-s, 0); x.lineTo(s, 0); x.stroke(); x.restore();
+  // foliage atlas: two leafy twigs on the left (stem at the bottom edge), a palm frond top right, bark bottom right
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.lineCap = 'round';
+  const leafAt = (X, Y, a, s, l) => {
+    const h = 66 + R() * 32, q = 27 + R() * 17; x.save(); x.translate(X, Y); x.rotate(a); for (const f of [1, -1]) { x.fillStyle = `hsl(${h},${q}%,${l * (f > 0 ? 1.16 : .86)}%)`; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(s * .25, f * s * .36, s * .7, f * s * .3, s, 0); x.lineTo(0, 0); x.fill(); }
+    x.strokeStyle = `hsla(${h - 12},40%,${l + 16}%,.7)`; x.lineWidth = 1.4; x.beginPath(); x.moveTo(0, 0); x.lineTo(s * .94, 0); x.stroke(); x.restore();
+  };
+  for (const oy of [0, 512]) {
+    x.save(); x.beginPath(); x.rect(2, oy + 2, 508, 508); x.clip(); const tw = [];
+    for (let b = 0; b < 11; b++) { const side = b & 1 ? 1 : -1, y0 = 500 - b * 36, a = -Math.PI / 2 + side * (1.12 - b * .085) + (R() - .5) * .25, l = 205 - Math.abs(b - 4) * 13 + R() * 26; tw.push([256 + Math.sin(b) * 6, oy + y0, a, l]); } tw.push([256, oy + 508, -Math.PI / 2, 420]);
+    x.strokeStyle = '#4d3f28'; for (const [X, Y, a, l] of tw) { x.lineWidth = l > 300 ? 8 : 4; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + Math.cos(a) * l, Y + Math.sin(a) * l); x.stroke(); }
+    for (const pass of [0, 1]) for (const [X, Y, a, l] of tw) for (let t = l > 300 ? .3 : .14; t < 1.02; t += l > 300 ? .036 : .062) for (const f of [1, -1]) leafAt(X + Math.cos(a) * l * t, Y + Math.sin(a) * l * t, a + f * (.95 - t * .5) + (R() - .5) * .7, 44 + R() * 24, (pass ? 27 : 17) + R() * 13);
+    x.restore();
   }
-  x.lineCap = 'round'; for (let i = 0; i < 62; i++) for (const s of [-1, 1]) {
-    const X = 524 + i * 7.8, len = 200 * Math.sin(Math.PI * Math.min(1, .12 + i / 66)) * (.8 + R() * .3); x.strokeStyle = `hsl(${70 + R() * 26},38%,${28 + R() * 22}%)`; x.lineWidth = 8;
-    x.beginPath(); x.moveTo(X, 256); x.quadraticCurveTo(X + 40, 256 + s * len * .5, X + 66, 256 + s * len); x.stroke();
+  for (let i = 0; i < 74; i++) for (const s of [-1, 1]) { // leaflets lean towards the tip
+    const X = 530 + i * 6.3, len = 215 * Math.sin(Math.PI * Math.min(1, .16 + i / 80)) * (.86 + R() * .22), l = 24 + R() * 20, sag = 22 + R() * 26; x.fillStyle = `hsl(${74 + R() * 24},${32 + R() * 14}%,${l}%)`; x.beginPath(); x.moveTo(X - 4, 256); x.quadraticCurveTo(X + sag * .6, 256 + s * len * .5, X + sag + 26, 256 + s * len); x.quadraticCurveTo(X + sag * .6 + 11, 256 + s * len * .45, X + 5, 256); x.fill();
   }
-  x.strokeStyle = '#8d8a4c'; x.lineWidth = 9; x.beginPath(); x.moveTo(516, 256); x.lineTo(1015, 256); x.stroke();
+  x.strokeStyle = '#8d8a4c'; x.lineWidth = 9; x.beginPath(); x.moveTo(516, 256); x.lineTo(1006, 256); x.stroke();
+  { const im = x.createImageData(512, 512); for (let y = 0, i = 0; y < 512; y++) for (let X = 0; X < 512; X++, i += 4) { const u = X / 512, v = y / 512, w = fbm(u * 8, v * 8, 8, 3, 4), r = fbm(u * 22 + w * 2.4, v * 5, 1e4, 4, 9), g = Math.min(1, Math.abs(r - .47) * 5.2), k = .42 + .5 * g + .22 * (fbm(u * 60, v * 60, 60, 2, 2) - .4), m = smooth(.5, .68, w) * .3; im.data[i] = lerp(168, 128, m) * k; im.data[i + 1] = lerp(148, 140, m) * k; im.data[i + 2] = lerp(124, 92, m) * k; im.data[i + 3] = 255; } x.putImageData(im, 512, 512); }
   const lt = canvasTex(c, true); lt.wrapS = lt.wrapT = THREE.ClampToEdgeWrapping;
   MAT.leaf = std({ map: lt, alphaTest: .42, side: THREE.DoubleSide, roughness: .7 }, { back: .07 });
   await step();
