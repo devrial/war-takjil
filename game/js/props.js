@@ -142,9 +142,10 @@ function limb(k, p, color) {
   for (let i = 0; i < m - 1; i++) for (let j = 0; j < n; j++) { const o = i * (n + 1) + j, q = o + n + 1; idx.push(o, o + 1, q, o + 1, q + 1, q); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return k.geo('leaf', g, color, 0, 0, 0, { sh: 1 });
 }
-function tree(k, x, z, h, R, D, tint = 0xffffff) {
+// wide: crown width; the trees in town are kept narrow so they do not cover the billboards
+function tree(k, x, z, h, R, D, tint = 0xffffff, wide = 1) {
   const lean = (R() - .5) * .5, fork = h * .42, bark = 0xb9a88f, lobes = [[x + lean, h * .9, z, h * .2]], n = LO ? 3 : 5, a0 = R() * 6.28;
-  for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.28 + (R() - .5) * .5, d = h * (.17 + R() * .07); lobes.push([x + lean + Math.cos(a) * d, h * (.66 + R() * .16), z + Math.sin(a) * d, h * (.15 + R() * .04)]); }
+  for (let i = 0; i < n; i++) { const a = a0 + i / n * 6.28 + (R() - .5) * .5, d = h * (.17 + R() * .07) * wide; lobes.push([x + lean + Math.cos(a) * d, h * (.66 + R() * .16), z + Math.sin(a) * d, h * (.15 + R() * .04) * (.5 + wide * .5)]); }
   limb(k, [[x, 0, z, h * .05], [x + lean * .1, h * .05, z, h * .031], [x + lean * .5, h * .24, z, h * .026], [x + lean * .9, fork, z, h * .024]], bark);
   for (const [i, l] of lobes.entries()) if (!LO || i < 3) limb(k, [[x + lean * .9, fork - h * .02, z, h * .019], [lerp(x + lean * .9, l[0], .55), lerp(fork, l[1], .42), lerp(z, l[2], .55), h * .012], [l[0], l[1], l[2], h * .005]], bark);
   const cards = (LO ? 16 : 60 * D) | 0, col = new THREE.Color(), up = new V(), side = new V(), out = new V(), d = new V(), M = new THREE.Matrix4(), E = new THREE.Euler();
@@ -232,8 +233,8 @@ export function sideOffice(seed, D) {
   const k = new Kit(), R = rng(seed * 77 + 3); for (let i = 0; i < 10; i++) { k.box('plaster', .34, .5, 3.6, 4.5, 0, -2 - i * 4, 0xc9c4b8); k.box('plain', .36, .13, 3.62, 4.5, .28, -2 - i * 4, i & 1 ? 0xf2efe6 : 0xc33220); }
   k.box('aspal', 4.2, .02, CH, 6.7, 0, -CH / 2, 0xffffff, { sh: 1 }); const cc = [0xe8e8e4, 0x20242a, 0x9aa0a4, 0x7c1c1c, 0x23405f, 0xb8b2a4];
   for (let z = -2.8 - R() * 1.5; z > -38; z -= 5.4 + R() * 1.6) { const t = R(); t < .22 ? car(k, 6.4, z, 0, [0x2b8cc4, 0x3aa655, 0xd84a2b][R() * 3 | 0], 1) : t < .8 ? car(k, 6.3 + R() * .3, z, 0, cc[R() * 6 | 0], R() < .35 ? 2 : 0) : (bike(k, 5.7, z, 0, cc[R() * 6 | 0], SHIRTS[R() * 2 | 0]), bike(k, 7.2, z + 1, 0, cc[R() * 6 | 0], SHIRTS[2 + R() * 2 | 0])); }
-  ground(k, 8.9, 6.5, 0xd2cbbf); curb(k, 8.85); for (let i = 0; i < 4; i++) { const z = -5 - i * 10; k.box('plaster', 1.4, .42, 3.4, 10.1, .1, z, 0xb7ad9b); tree(k, 10.1, z, 5.6 + R() * 1.4, R, D, [0xffffff, 0xfff0c8, 0xe9ffd2][R() * 3 | 0]); if (i & 1) lamp(k, 9.3, z + 5, 7.6); }
-  for (let i = 0; i < 5 * D + 1; i++) k.person(11.6 + R() * 2.4, -R() * 38, R() * 6.28, someone(R, 'down'), .14);
+  ground(k, 8.9, 6.5, 0xd2cbbf); curb(k, 8.85); for (let i = 0; i < 4; i++) { const z = -5 - i * 10; k.box('plaster', 1.4, .42, 3.4, 11, .1, z, 0xb7ad9b); tree(k, 11, z, 5.6 + R() * 1.4, R, D, [0xffffff, 0xfff0c8, 0xe9ffd2][R() * 3 | 0], .6); if (i & 1) lamp(k, 9.3, z + 5, 7.6); }
+  for (let i = 0; i < 5 * D + 1; i++) k.person(12 + R() * 2.1, -R() * 38, R() * 6.28, someone(R, 'down'), .14);
   if (seed % 3 === 0) { const z = -20; k.box('metal', 2.4, .12, 7, 12, 2.75, z, 0x3f7f86); for (const q of [-3.2, 0, 3.2]) k.cyl('chrome', .06, .06, 2.7, 12.9, .1, z + q, 0x8d9294); k.box('glass', .06, 1.8, 6.4, 13, .6, z, 0x6c8790); k.sign(20, 3.2, .7, 10.75, 3.2, z, -PI / 2); k.sign(20, 1.8, .7, 12, 3.2, z + 3.55, 0); k.box('wood', .5, .1, 5, 12.5, .55, z, 0x8a6a45); for (let i = 0; i < 4; i++) k.person(11.7, z - 2 + i * 1.3, -PI / 2, someone(R, 'down'), .14); }
   if (seed % 3 === 1) k.box('gloss', .14, 3.2, 1.9, 9.5, 1, -30, 0x24282b).sign(seed & 1 ? 25 : 26, 1.85, 1.3, 9.42, 3.4, -30, -PI / 2).sign(seed & 1 ? 25 : 26, 1.6, .8, 9.5, 2.6, -29.9, 0);
   let z = 0; while (z > -CH + 6) { const w = Math.min(CH + z, 15 + R() * 9), h = 26 + R() * 70, x = 15.4 + R() * 3, d = 18, f = 'fac' + (R() * 3 | 0), t = f === 'fac1' ? [30, 40] : [36, 42]; k.box('glass', d - 1, 5, w - 2.6, x + d / 2 + .5, 0, z - w / 2, 0x5b6a70); for (let q = 1; q < w - 1; q += 3.2) k.box('plaster', .5, 5, .5, x + .3, 0, z - q, 0xd9d1c1); k.box('plaster', d + 1, .8, w - 1, x + d / 2, 5, z - w / 2, 0xd9d1c1); k.box(f, d, h, w - 1.6, x + d / 2, 5.8, z - w / 2, 0xffffff, { tile: t }); if (R() < .6) k.box(f, d * .6, h * .22, w * .55, x + d / 2, 5.8 + h, z - w / 2, 0xffffff, { tile: t }); k.box('glow', .08, .2, w - 3, x - .06, 5.3, z - w / 2, 0xffcf8c); z -= w; }
