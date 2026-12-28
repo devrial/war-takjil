@@ -44,9 +44,11 @@ Di jalan ada dua tempat banner: papan di pinggir kanan dan spanduk di atas jalan
 ```
 
 - Ukuran gambar: papan 1024 x 512, spanduk 1024 x 256. Format WebP, JPG, atau PNG.
-- Tanpa gambar, game menulis `nama`, `teks`, dan `kontak` sendiri dengan warna latar `warna` dan warna huruf `tinta`.
+- `foto` (kotak, 480 x 480) dan `alamat` boleh kosong. Fotonya tampil di samping tulisan, dan semuanya muncul di layar hasil.
+- Tanpa gambar, game menulis `nama`, `teks`, `kontak`, dan `alamat` sendiri dengan warna latar `warna` dan warna huruf `tinta`.
 - `mulai` dan `sampai` (tahun-bulan-tanggal) boleh dikosongkan. Lewat tanggal `sampai`, banner hilang sendiri.
-- `"map": "sore"` atau `"map": "sahur"` membatasi banner ke satu map. `"papan": false` atau `"spanduk": false` mematikan salah satu tempatnya.
+- `"map": "sore"` atau `"map": "sahur"` membatasi banner ke satu map. `"papan"`, `"spanduk"`, `"gerobak"`, atau `"plang"` yang diisi `false` mematikan tempat itu.
+- Gerobak dan papan rendah di tengah jalan (`plang`) memakai tulisan dan `foto`, bukan gambar papan. Kalau daftarnya kosong, tulisannya kembali ke bawaan game.
 - Banner tampil bergiliran, dan urutan awalnya diacak setiap main.
 - Kalau daftarnya kosong, sebagian tempat menampilkan tulisan "Pasang banner di sini" ditambah `kontak` paling atas.
 

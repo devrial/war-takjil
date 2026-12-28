@@ -5,7 +5,7 @@ import { loadFolk } from './warga.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose, rollBody, rollStep } from './people.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
-import { loadAds, adsAt, adSamples, shuffleAds } from './papan.js';
+import { loadAds, adsAt, adSamples, shuffleAds, dress, runAd } from './papan.js';
 import { runStart, tally, send, waiting } from './hitung.js';
 import { initAudio, setSound, hold, play, music } from './audio.js';
 
@@ -149,7 +149,7 @@ function reset() {
   S = { R: rng(Date.now() & 0xffffff), dist: 0, x: 0, lane: 0, y: 0, vy: 0, ground: 0, speed: 0, time: LIMIT, phase: 0, slide: 0, stun: 0, spin: 0, safe: 0, roll: 0, air: 0, next: 46, nextO: 0, block: [-1, -1, -1], n: { list: 0, off: 0, hot: 0, trap: 0, order: 0, change: 0 }, bag: 0, nextHot: 330, streak: 0, lost: 0, land: 0, hitFx: 0, endT: 0, blockTruck: 0, last: 11 };
   runStart(); shuffleAds(); resetRivals(foes); newOrder(0); stream(0); drawScore();
 }
-const addObj = (set, o, src) => { o.g = src.clone(); o.g.position.set(o.lane * LANE, o.y ?? 0, -o.z); scene.add(o.g); set.add(o); return o; };
+const addObj = (set, o, src) => { o.g = src.clone(); o.g.position.set(o.lane * LANE, o.y ?? 0, -o.z); scene.add(o.g); set.add(o); return set === obst ? dress(o, M.id) : o; };
 // price tags are small textures, made once per label
 const tags = {}; function tag(text, bg, fg) {
   const k = text + bg; if (!tags[k]) { const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = bg; x.beginPath(); x.roundRect(4, 4, 248, 88, 14); x.fill(); x.lineWidth = 6; x.strokeStyle = fg; x.stroke(); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; let f = 62; do { x.font = `400 ${f}px "Lilita One",Impact,sans-serif`; f -= 2; } while (x.measureText(text).width > 220); x.fillText(text, 128, 51); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; tags[k] = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, color: new THREE.Color(1.25, 1.25, 1.25) }); }
@@ -313,7 +313,7 @@ function run(dt) {
   for (const o of items) if (o.hot && !o.told && o.z - s.dist < 62) { o.told = 1; play('horn'); say(`Sisa 1 ${itemName(o.id)}! Rebut!`, 'war'); }
   for (const o of items) { if (o.z < s.dist - 5) { dropItem(o); continue; } if (Math.abs(o.z - s.dist) < .95 && Math.abs(o.lane * LANE - s.x) < 1.05 && Math.abs(o.y - .1 - (s.y + (slide ? .45 : .95))) < 1.15) take(o); }
   const z = segOf(s.dist / CH | 0); if (z !== s.zone) { if (s.zone !== undefined) say(M.enter[z]); s.zone = z; }
-  tally(s.dist, M.id, chunks, CH);
+  tally(s.dist, M.id, chunks, CH, obst);
   if (s.dist >= GOAL - 7) finish(true); else if (s.time <= 0) { s.time = 0; finish(false); }
 }
 function animate(dt) {
@@ -425,7 +425,12 @@ function start(again) { if (swapping) return; initAudio(); hold(false); const fr
 function pause() { if (st !== 'run') return; st = 'pause'; hold(true); show('paused'); $('resume').focus(); }
 function resume() { if (st !== 'pause') return; hold(false); st = 'run'; last = performance.now(); show(''); document.activeElement?.blur?.(); }
 function finish(arrived) { st = 'end'; send(); S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.spin = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
+function shopCard() {
+  const a = runAd(M.id); $('kios').hidden = !a; if (!a) return; const i = $('kiosimg'); i.hidden = true; i.onload = () => { i.hidden = false; }; if (a.gambar) i.src = a.gambar; else i.removeAttribute('src');
+  for (const k of ['nama', 'teks', 'kontak', 'alamat']) { const e = $('kios' + k); e.textContent = a[k] || ''; e.hidden = !a[k]; }
+}
 function result() {
+  shopCard();
   const n = S.n, rk = rank(), sec = S.arrived ? Math.floor(S.time) : 0, rows = [['Sesuai pesanan', n.list, PTS.list], ['Di luar pesanan', n.off, PTS.off], ['Rebutan sisa 1', n.hot, PTS.hot], [M.night ? 'Ga bisa dimakan' : 'Bukan takjil', n.trap, PTS.trap], ['Nota lengkap', n.order, PTS.order], ['Kembalian (ribu)', n.change, PTS.change]]; if (RANK[rk - 1]) rows.push([`Juara ${rk} rebutan`, 1, RANK[rk - 1]]); if (S.arrived) rows.push(['Sampai rumah', 1, PTS.home], ['Sisa waktu (detik)', sec, PTS.sec]);
   const tot = rows.reduce((a, r) => a + r[1] * r[2], 0), old = store.get(M.best, null), f = x => x.toLocaleString('id-ID'); if (old === null || tot > old) store.set(M.best, tot);
   $('endtitle').textContent = S.arrived ? M.endHome : M.endLate; $('endsub').textContent = S.arrived ? M.subHome(mmss(sec)) : M.subLate(Math.max(1, Math.ceil((GOAL - S.dist) / 10) * 10)); $('gosahur').hidden = !S.opened; $('change').hidden = !!S.opened;

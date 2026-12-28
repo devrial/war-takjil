@@ -20,7 +20,7 @@
   <div class="awning" aria-hidden="true"></div>
   <a class="back" href="./">War takjil</a>
   <h1>Pasang banner usaha lu di jalanan game</h1>
-  <p>Papan di pinggir jalan dan spanduk di atas jalan, dilewati pemain di map Sore dan Sahur.</p>
+  <p>Papan di pinggir jalan, spanduk di atas jalan, dan gerobak yang dihindari pemain di map Sore dan Sahur.</p>
   <p class="price"><b>Gratis</b> selama masa perkenalan. Setelah itu Rp10.000 per minggu.</p>
 </header>
 
@@ -37,6 +37,8 @@
       <div class="field"><label for="nama">Nama usaha</label><input id="nama" name="nama" maxlength="24" required autocomplete="organization" aria-describedby="nama-e"><p class="err" id="nama-e"></p></div>
       <div class="field"><label for="teks">Jualannya apa <small>boleh kosong</small></label><input id="teks" name="teks" maxlength="32" autocomplete="off"></div>
       <div class="field"><label for="kontak">Kontak yang tampil di banner <small>boleh kosong</small></label><input id="kontak" name="kontak" maxlength="28" autocomplete="off" aria-describedby="kontak-i"><p class="hint" id="kontak-i">Dilihat semua pemain. Misalnya akun Instagram.</p></div>
+      <div class="field"><label for="alamat">Alamat usaha <small>boleh kosong</small></label><input id="alamat" name="alamat" maxlength="40" autocomplete="off" aria-describedby="alamat-i"><p class="hint" id="alamat-i">Dilihat semua pemain. Cukup nama jalan dan daerahnya. Kosongkan kalau lu jualan dari rumah dan ga mau alamatnya diketahui orang.</p></div>
+      <div class="field"><label for="foto">Foto usaha <small>boleh kosong</small></label><input id="foto" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="foto-i foto-e"><p class="hint" id="foto-i">Foto dagangan atau logo. Dipotong jadi kotak dari bagian tengahnya.</p><p class="err" id="foto-e"></p></div>
       <div id="gambar" hidden>
         <div class="field"><label for="papan">Gambar papan</label><input id="papan" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="papan-i papan-e"><p class="hint" id="papan-i">Paling pas 1024 x 512 piksel. Ukuran lain tetap masuk utuh, sisanya diisi warna latar.</p><p class="err" id="papan-e"></p></div>
         <div class="field"><label for="spanduk">Gambar spanduk <small>boleh kosong</small></label><input id="spanduk" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="spanduk-i spanduk-e"><p class="hint" id="spanduk-i">Paling pas 1024 x 256 piksel. Kalau kosong, spanduknya memakai tulisan.</p><p class="err" id="spanduk-e"></p></div>
@@ -63,6 +65,7 @@
     <h2 id="contoh">Begini nanti tampilannya</h2>
     <figure class="board"><canvas id="c-papan" width="1024" height="512" role="img" aria-label="Contoh papan pinggir jalan"></canvas><figcaption>Papan di pinggir jalan</figcaption></figure>
     <figure><canvas id="c-spanduk" width="1024" height="256" role="img" aria-label="Contoh spanduk di atas jalan"></canvas><figcaption>Spanduk di atas jalan</figcaption></figure>
+    <p>Isinya juga tampil di gerobak dan papan rendah di tengah jalan, lalu bergiliran di layar hasil setelah permainan selesai. Di layar hasil, alamat dan kontaknya bisa dibaca dengan tenang.</p>
     <p>Setiap kiriman dicek dulu. Yang lolos masuk ke game dan tampil bergiliran dengan banner lain.</p>
   </aside>
 </main>

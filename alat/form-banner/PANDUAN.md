@@ -41,7 +41,7 @@ Kalau `Kode.gs` diubah nanti, pakai **Kelola deployment > Edit > Versi baru** su
 Tiga lembar ini muncul sendiri setelah ada yang main:
 
 - **Angka main**: berapa kali game dimainkan per hari, dibagi per map.
-- **Angka banner**: berapa kali tiap banner dilewati per hari.
+- **Angka banner**: berapa kali tiap banner dilewati per hari, dirinci per tempat: papan dan spanduk, gerobak, dan papan rendah di tengah jalan.
 - **Rekap banner**: jumlah 7 hari terakhir dan total tiap banner. Diperbarui paling sering tiap 5 menit.
 
 Satu kali main dihitung setelah pemain berlari 100 meter. Satu orang yang main lima kali tercatat lima. Banner yang sama bisa dilewati beberapa kali dalam sekali main, jadi angka banner bukan jumlah orang. Angkanya dikirim saat permainan selesai atau halamannya ditutup.
