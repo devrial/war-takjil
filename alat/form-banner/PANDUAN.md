@@ -24,7 +24,7 @@ Token ini bisa mengubah isi repo. Jangan dikirim ke siapa pun dan jangan ditulis
 1. Di Apps Script, klik **Terapkan > Deployment baru**, pilih jenis **Aplikasi web**.
 2. **Jalankan sebagai**: saya. **Yang memiliki akses**: siapa saja.
 3. Salin alamat yang berakhiran `/exec`.
-4. Tempel di `pasang.js`, baris `const TUJUAN = ''`, lalu push.
+4. Tempel di baris `const TUJUAN` di `pasang.js` dan `game/js/hitung.js`, lalu push.
 
 Kalau `Kode.gs` diubah nanti, pakai **Kelola deployment > Edit > Versi baru** supaya alamatnya tetap sama.
 
@@ -35,3 +35,15 @@ Kalau `Kode.gs` diubah nanti, pakai **Kelola deployment > Edit > Versi baru** su
 - Hapus centangnya untuk menurunkan banner.
 - Ubah kolom **Sampai** (tahun-bulan-tanggal) untuk memperpanjang.
 - Banner yang lewat tanggal hilang sendiri.
+
+## Angka main dan banner
+
+Tiga lembar ini muncul sendiri setelah ada yang main:
+
+- **Angka main**: berapa kali game dimainkan per hari, dibagi per map.
+- **Angka banner**: berapa kali tiap banner dilewati per hari.
+- **Rekap banner**: jumlah 7 hari terakhir dan total tiap banner. Diperbarui paling sering tiap 5 menit.
+
+Satu kali main dihitung setelah pemain berlari 100 meter. Satu orang yang main lima kali tercatat lima. Banner yang sama bisa dilewati beberapa kali dalam sekali main, jadi angka banner bukan jumlah orang. Angkanya dikirim saat permainan selesai atau halamannya ditutup.
+
+Yang dikirim cuma jumlah, tanpa nama, nomor, atau lokasi pemain. Alamat penerimanya terbuka, jadi orang iseng bisa mengirim angka palsu. Kalau ada lonjakan yang aneh, cek dulu sebelum angkanya dipakai. Saat game sangat ramai, sebagian hitungan bisa ga tercatat.

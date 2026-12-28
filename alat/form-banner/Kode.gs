@@ -4,6 +4,7 @@
  * Cara memasangnya ada di PANDUAN.md. Token GitHub disimpan lewat menu Banner, jangan ditulis di file ini.
  */
 var REPO = 'devrial/war-takjil', CABANG = 'main', FOLDER = 'game/papan/', ZONA = 'Asia/Jakarta', LEMBAR = 'Banner';
+var ANGKA = { main: ['Angka main', ['Tanggal', 'Dimainkan', 'Map Sore', 'Map Sahur', 'Banner dilewati']], banner: ['Angka banner', ['Tanggal', 'Nama usaha', 'Kode', 'Dilewati']], rekap: ['Rekap banner', ['Nama usaha', 'Kode', '7 hari terakhir', 'Total', 'Diperbarui']] };
 var KOLOM = ['Tayang', 'Status', 'Nama usaha', 'Tulisan', 'Kontak di banner', 'WhatsApp', 'Mulai', 'Minggu', 'Sampai', 'Warna', 'Warna huruf', 'Gambar papan', 'Gambar spanduk', 'Masuk', 'Kode'];
 var K = {}; KOLOM.forEach(function (n, i) { K[n] = i; });
 var MAKS_ANTRE = 200, MAKS_10_MENIT = 20, MAKS_GAMBAR = 600000;
@@ -48,6 +49,7 @@ function terima_(e) {
   if (teks.length > 2500000) return tolak_('Gambarnya terlalu besar.');
   try { d = JSON.parse(teks); } catch (x) { return tolak_('Isian form ga terbaca.'); }
   if (!d || typeof d !== 'object') return tolak_('Isian form ga terbaca.');
+  if (d.hitung) return catat_(d);
   if (d.situs) return { ok: true }; // kolom jebakan, cuma diisi bot
   var nama = rapi_(d.nama, 24), wa = rapi_(d.wa, 18).replace(/[ -]/g, ''), mulai = String(d.mulai || ''), lama = Number(d.lama);
   if (nama.length < 2) return tolak_('Tulis nama usahanya.');
@@ -69,9 +71,46 @@ function terima_(e) {
     var baris = [false, 'Menunggu dicek', aman_(nama), aman_(rapi_(d.teks, 32)), aman_(rapi_(d.kontak, 28)), "'" + wa, "'" + mulai, lama, '', d.warna, d.tinta, link.papan || '', link.spanduk || '', new Date(), "'" + kode];
     var no = s.getLastRow() + 1; s.getRange(no, 1, 1, baris.length).setValues([baris]); s.getRange(no, 1).insertCheckboxes();
     s.getRange(no, K.Warna + 1).setBackground(d.warna).setFontColor(d.tinta);
+    SpreadsheetApp.flush();
   } finally { kunci.releaseLock(); }
   try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Banner baru: ' + nama, 'Ada kiriman banner dari ' + nama + '.\nCek lalu centang kolom Tayang kalau cocok:\n' + SpreadsheetApp.getActive().getUrl()); } catch (x) { console.warn(x); }
   return { ok: true };
+}
+
+/* ---------- angka main dan banner ---------- */
+function catat_(d) {
+  var m = d.main || {}, p = d.papan || {}, sore = angka_(m.sore, 50), sahur = angka_(m.sahur, 50), nama = {}, baris = [], jumlah = 0, kini = hari_();
+  var kunci = LockService.getScriptLock(); if (!kunci.tryLock(10000)) return { ok: false };
+  try {
+    lembar_().getDataRange().getValues().slice(1).forEach(function (r) { nama[String(r[K.Kode])] = String(r[K['Nama usaha']]); });
+    for (var k in p) { var n = angka_(p[k], 500); if (n && /^[0-9a-f]{8}$/.test(k) && nama.hasOwnProperty(k)) { baris.push([k, n]); jumlah += n; } } // cuma kode yang ada di lembar Banner
+    if (!sore && !sahur && !jumlah) return { ok: true };
+    var a = angkaLembar_('main'), no = cariBaris_(a, kini), lama = no ? a.getRange(no, 2, 1, 4).getValues()[0] : [0, 0, 0, 0];
+    a.getRange(no || a.getLastRow() + 1, 1, 1, 5).setValues([["'" + kini, lama[0] + sore + sahur, lama[1] + sore, lama[2] + sahur, lama[3] + jumlah]]);
+    if (baris.length) {
+      var b = angkaLembar_('banner');
+      baris.forEach(function (q) { var i = cariBaris_(b, kini, q[0]), ada = i ? Number(b.getRange(i, 4).getValue()) : 0; b.getRange(i || b.getLastRow() + 1, 1, 1, 4).setValues([["'" + kini, aman_(nama[q[0]]), "'" + q[0], ada + q[1]]]); });
+      var c = CacheService.getScriptCache(); if (!c.get('rekap')) { c.put('rekap', '1', 300); rekap_(); } // paling sering tiap 5 menit
+    }
+    SpreadsheetApp.flush();
+  } finally { kunci.releaseLock(); }
+  return { ok: true };
+}
+function angka_(v, maks) { v = Math.floor(Number(v)); return v > 0 ? Math.min(v, maks) : 0; }
+function angkaLembar_(k) {
+  var b = SpreadsheetApp.getActive(), s = b.getSheetByName(ANGKA[k][0]); if (s) return s;
+  s = b.insertSheet(ANGKA[k][0], b.getSheets().length); s.getRange(1, 1, 1, ANGKA[k][1].length).setValues([ANGKA[k][1]]).setFontWeight('bold'); s.setFrozenRows(1); return s;
+}
+// Baris hari ini selalu ada di ujung bawah, jadi cukup dicari di 300 baris terakhir.
+function cariBaris_(s, tgl, kode) {
+  var akhir = s.getLastRow(); if (akhir < 2) return 0; var awal = Math.max(2, akhir - 299), v = s.getRange(awal, 1, akhir - awal + 1, 3).getValues();
+  for (var i = v.length - 1; i >= 0; i--) if (tgl_(v[i][0]) === tgl && (!kode || String(v[i][2]) === kode)) return awal + i;
+  return 0;
+}
+function rekap_() {
+  var isi = angkaLembar_('banner').getDataRange().getValues().slice(1), batas = tambah_(hari_(), -6), per = {}, urut = [];
+  isi.forEach(function (r) { var k = String(r[2]); if (!per[k]) { per[k] = [r[1], "'" + k, 0, 0, new Date()]; urut.push(k); } var n = Number(r[3]) || 0; per[k][0] = aman_(String(r[1])); per[k][3] += n; if (tgl_(r[0]) >= batas) per[k][2] += n; });
+  if (urut.length) angkaLembar_('rekap').getRange(2, 1, urut.length, 5).setValues(urut.map(function (k) { return per[k]; }));
 }
 
 /* ---------- menyalin yang dicentang ke game ---------- */
@@ -104,6 +143,7 @@ function kirim() {
     }
     for (var c = 0; ; c++) try { salin_(tayang); break; } catch (e) { if (c > 1 || !/^GitHub (409|422)/.test(e.message)) throw e; Utilities.sleep(1500); }
     status.forEach(function (q) { s.getRange(q[0], K.Status + 1).setValue(q[1]); });
+    if (SpreadsheetApp.getActive().getSheetByName(ANGKA.banner[0])) try { rekap_(); } catch (e) { console.warn(e); } // banner sudah terkirim, jangan dianggap gagal
   } finally { kunci.releaseLock(); }
 }
 

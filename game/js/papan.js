@@ -21,7 +21,7 @@ function face(kind, a, file) {
 }
 export async function loadAds() {
   let d = {}; try { const r = await fetch(new URL('daftar.json', HERE), { cache: 'no-cache', signal: AbortSignal.timeout(4000) }); if (r.ok) d = await r.json(); } catch (e) { console.warn('Daftar iklan gagal dibaca', e); }
-  for (const a of Array.isArray(d.iklan) ? d.iklan : []) if (running(a)) for (const k in ads) if (a[k] !== false) ads[k].push({ map: a.map, m: face(k, a, a[k]) });
+  for (const a of Array.isArray(d.iklan) ? d.iklan : []) if (running(a)) for (const k in ads) if (a[k] !== false) ads[k].push({ id: a.id, map: a.map, m: face(k, a, a[k]) });
   const own = { nama: 'PASANG BANNER DI SINI', teks: 'Ruang iklan buat UMKM', kontak: d.kontak }; for (const k in ads) house[k] = face(k, k === 'spanduk' && d.kontak ? { ...own, teks: '' } : own); // one short line stays readable up there
   const B = (w, h) => new THREE.PlaneGeometry(w, h);
   // roadside board on one post; x = 0 is the middle of the board, y = 0 the ground
@@ -38,9 +38,9 @@ export const shuffleAds = () => { first = Math.random() * 1000 | 0; };
 export function adsAt(i, zone, map, over) {
   const kind = i % 4 === 1 ? 'papan' : i % 4 === (zone === 0 ? 2 : 3) ? 'spanduk' : null; if (i < 0 || !kind || /^gapura|gate/.test(over ?? '')) return null;
   const list = ads[kind].filter(a => !a.map || a.map === map); if (!list.length && i % 8 !== (kind === 'papan' ? 1 : zone === 0 ? 6 : 7)) return null;
-  const m = list.length ? list[(first + (i >> 2)) % list.length].m : house[kind];
-  if (kind === 'spanduk') return over === 'jpo' ? put('jembatan', kind, m, 0, -18.42) : put('kain', kind, m, 0, -22);
-  const o = zone === 0 ? put('kota', kind, m, 7.3, -20) : put('gang', kind, m, 6.3, -39.2); o.rotation.y = -.16; return o; // always on the right: the shopping note covers the left
+  const a = list.length ? list[(first + (i >> 2)) % list.length] : null, m = a ? a.m : house[kind], tag = o => { if (a?.id) o.userData.ad = { id: a.id, z: -o.position.z }; return o; };
+  if (kind === 'spanduk') return tag(over === 'jpo' ? put('jembatan', kind, m, 0, -18.42) : put('kain', kind, m, 0, -22));
+  const o = zone === 0 ? put('kota', kind, m, 7.3, -20) : put('gang', kind, m, 6.3, -39.2); o.rotation.y = -.16; return tag(o); // always on the right: the shopping note covers the left
 }
 // one of each, so the loading screen can upload them all
 export const adSamples = () => { const o = Object.entries(parts).map(([p]) => put(p, '', house[p === 'kain' || p === 'jembatan' ? 'spanduk' : 'papan'], 0, 0)); for (const k in ads) for (const a of ads[k]) o.push(put('jembatan', k, a.m, 0, 0)); return o; };

@@ -6,6 +6,7 @@ import { makeRunner, POSE, applyPose, mixPose, newPose, rollBody, rollStep } fro
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
 import { loadAds, adsAt, adSamples, shuffleAds } from './papan.js';
+import { runStart, tally, send, waiting } from './hitung.js';
 import { initAudio, setSound, hold, play, music } from './audio.js';
 
 const $ = id => document.getElementById(id), LANE = 2.5, CHUNKS = 43, GOAL = CHUNKS * CH, ZONE = [0, 13, 28], LIMIT = 150, HIT_COST = 6;
@@ -127,7 +128,7 @@ const pairOf = (i, m = M, n = lib.side[zoneOf(i, m)].length) => { const z = zone
 function chunk(i) {
   const g = new THREE.Group(), key = pairOf(i), z = key[0], [full, low] = lib.pair[key.join()].map(p => p.clone());
   full.traverse(o => { o.layers.set(2); o.castShadow = false; }); low.traverse(o => o.layers.set(3)); g.userData = { full, low, far: null }; const m = new THREE.Mesh(...lib.road[z]); m.layers.set(1); m.receiveShadow = true; g.add(full, low, m); if (z !== 2) g.add(lib.marks.clone());
-  const c = M.over(i); if (c) g.add(lib.cross[c].clone()); const ad = adsAt(i, z, M.id, c); if (ad) g.add(ad); g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
+  const c = M.over(i); if (c) g.add(lib.cross[c].clone()); const ad = adsAt(i, z, M.id, c); if (ad) { g.add(ad); g.userData.ad = ad.userData.ad; } g.position.z = -i * CH; scene.add(g); g.updateMatrixWorld(true); g.updateMatrixWorld = () => { }; chunks.set(i, g); // the street never moves
 }
 function stream(dist) { const a = Math.floor(dist / CH), lo = a - 1, hi = Math.min(CHUNKS - 1, a + Q.ahead); for (const [i, g] of chunks) if (i < lo || i > hi) { scene.remove(g); chunks.delete(i); } for (let i = lo; i <= hi; i++) if (!chunks.has(i)) chunk(i); for (const [i, g] of chunks) { const u = g.userData, far = i > a + (LITE ? 0 : Q.dens < 1 ? 1 : 2); if (far !== u.far) { u.far = far; u.full.visible = !far; u.low.traverse(o => { far ? o.layers.enable(2) : o.layers.disable(2); if (o.isMesh) { o.userData.cs ??= o.castShadow; o.castShadow = o.userData.cs && (!far || !!o.material.emissiveMap); } }); } } home.visible = dist > GOAL - Q.ahead * CH - 20; }
 
@@ -146,7 +147,7 @@ const wanted = id => S?.order?.find(o => o.id === id && o.got < o.need);
 function reset() {
   for (const s of [items, obst]) { for (const o of s) { scene.remove(o.g); if (o.t) scene.remove(o.t); } s.clear(); } for (const d of debris) scene.remove(d.g); debris.length = 0; for (const [, g] of chunks) scene.remove(g); chunks.clear();
   S = { R: rng(Date.now() & 0xffffff), dist: 0, x: 0, lane: 0, y: 0, vy: 0, ground: 0, speed: 0, time: LIMIT, phase: 0, slide: 0, stun: 0, spin: 0, safe: 0, roll: 0, air: 0, next: 46, nextO: 0, block: [-1, -1, -1], n: { list: 0, off: 0, hot: 0, trap: 0, order: 0, change: 0 }, bag: 0, nextHot: 330, streak: 0, lost: 0, land: 0, hitFx: 0, endT: 0, blockTruck: 0, last: 11 };
-  shuffleAds(); resetRivals(foes); newOrder(0); stream(0); drawScore();
+  runStart(); shuffleAds(); resetRivals(foes); newOrder(0); stream(0); drawScore();
 }
 const addObj = (set, o, src) => { o.g = src.clone(); o.g.position.set(o.lane * LANE, o.y ?? 0, -o.z); scene.add(o.g); set.add(o); return o; };
 // price tags are small textures, made once per label
@@ -312,6 +313,7 @@ function run(dt) {
   for (const o of items) if (o.hot && !o.told && o.z - s.dist < 62) { o.told = 1; play('horn'); say(`Sisa 1 ${itemName(o.id)}! Rebut!`, 'war'); }
   for (const o of items) { if (o.z < s.dist - 5) { dropItem(o); continue; } if (Math.abs(o.z - s.dist) < .95 && Math.abs(o.lane * LANE - s.x) < 1.05 && Math.abs(o.y - .1 - (s.y + (slide ? .45 : .95))) < 1.15) take(o); }
   const z = segOf(s.dist / CH | 0); if (z !== s.zone) { if (s.zone !== undefined) say(M.enter[z]); s.zone = z; }
+  tally(s.dist, M.id, chunks, CH);
   if (s.dist >= GOAL - 7) finish(true); else if (s.time <= 0) { s.time = 0; finish(false); }
 }
 function animate(dt) {
@@ -422,7 +424,7 @@ function menu() { st = 'menu'; tut = null; $('tip').hidden = true; $('nota').cla
 function start(again) { if (swapping) return; initAudio(); hold(false); const from = st === 'menu'; if (!from) reset(); else { S.next = 46; } st = 'run'; tCam = 1.4; S.speed = 2; show(''); hudT = ''; drawHud(); music(true, M.night); say('Ambil yang ada di nota!', 'good'); document.activeElement?.blur?.(); if (!from) { camP.set(0, 5, 9); S.look = null; } tut = null; $('tip').hidden = true; if (needLesson(again)) { teachStart(); say('Latihan dulu sebentar', 'good'); } }
 function pause() { if (st !== 'run') return; st = 'pause'; hold(true); show('paused'); $('resume').focus(); }
 function resume() { if (st !== 'pause') return; hold(false); st = 'run'; last = performance.now(); show(''); document.activeElement?.blur?.(); }
-function finish(arrived) { st = 'end'; S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.spin = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
+function finish(arrived) { st = 'end'; send(); S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.spin = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
 function result() {
   const n = S.n, rk = rank(), sec = S.arrived ? Math.floor(S.time) : 0, rows = [['Sesuai pesanan', n.list, PTS.list], ['Di luar pesanan', n.off, PTS.off], ['Rebutan sisa 1', n.hot, PTS.hot], [M.night ? 'Ga bisa dimakan' : 'Bukan takjil', n.trap, PTS.trap], ['Nota lengkap', n.order, PTS.order], ['Kembalian (ribu)', n.change, PTS.change]]; if (RANK[rk - 1]) rows.push([`Juara ${rk} rebutan`, 1, RANK[rk - 1]]); if (S.arrived) rows.push(['Sampai rumah', 1, PTS.home], ['Sisa waktu (detik)', sec, PTS.sec]);
   const tot = rows.reduce((a, r) => a + r[1] * r[2], 0), old = store.get(M.best, null), f = x => x.toLocaleString('id-ID'); if (old === null || tot > old) store.set(M.best, tot);
@@ -440,6 +442,6 @@ $('gfx').value = mode; $('gfx').onchange = e => { mode = e.target.value; store.s
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', () => pause()); addEventListener('resize', resize);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('load').hidden = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Memori grafik habis. Muat ulang halaman, lalu pilih grafik Ringan.'; });
 
-if (location.hostname === 'localhost') window.G = { pickMap, get tut() { return tut; }, get M() { return M; }, get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
+if (location.hostname === 'localhost') window.G = { pickMap, waiting, get tut() { return tut; }, get M() { return M; }, get S() { return S; }, get st() { return st; }, get Q() { return Q; }, get scale() { return scale; }, get foes() { return foes; }, rank, renderer, post, mirror, scene, shCam, shRT, items, obst, OBST, act, step, draw, start, menu, finish, wanted, ITEMS, LANE, GOAL, cam, U };
 try { setShadow(); if (M.night) { total = 0; total = work(M) + 14; } await build(); envs = lib.env?.[M.id] ?? []; heroes.forEach(h => { if (h) h.torch.visible = !!M.night; }); pickHero(who ? 1 : 0); soundUi(); menu(); scene.matrixWorldAutoUpdate = false; $("load").hidden = true; requestAnimationFrame(frame); }
 catch (e) { console.error(e); $('load').classList.add('err'); $('loadmsg').textContent = 'Game gagal dimuat. Periksa koneksi, lalu muat ulang halaman.'; }

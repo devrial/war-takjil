@@ -71,4 +71,5 @@ Form buat pemilik usaha ada di `pasang.html`. Isiannya masuk ke Google Sheets, d
 - `game/js/gfx.js`: tekstur, langit, pantulan, efek layar
 - `game/js/audio.js`: musik dan efek suara
 - `pasang.html`, `pasang.js`: halaman form pasang banner
+- `game/js/hitung.js`: penghitung jumlah main dan banner yang dilewati. Cuma jumlah yang dikirim, tanpa data pemain
 - `alat/form-banner/`: skrip Google Sheets untuk form itu dan panduannya
