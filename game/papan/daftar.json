@@ -1,27 +1,4 @@
 {
   "kontak": "Daftar di devrial.github.io/war-takjil",
-  "iklan": [
-    {
-      "id": "96d351a3",
-      "nama": "TES Banner",
-      "warna": "#fff4d6",
-      "tinta": "#7a1f12",
-      "mulai": "2026-12-26",
-      "sampai": "2027-01-01",
-      "teks": "Kiriman percobaan",
-      "papan": "96d351a3-papan.jpg"
-    },
-    {
-      "id": "3d3f7577",
-      "nama": "warung om agus",
-      "warna": "#0f5b49",
-      "tinta": "#ffe7a3",
-      "mulai": "2026-12-28",
-      "sampai": "2027-01-03",
-      "teks": "toko sembako",
-      "kontak": "8123242342",
-      "alamat": "jl raya citayam, gang coteng",
-      "foto": "3d3f7577-foto.jpg"
-    }
-  ]
+  "iklan": []
 }
