@@ -38,7 +38,7 @@ function cek() {
 }
 
 /* ---------- menerima kiriman ---------- */
-function doGet() { return json_({ ok: true, pesan: 'Penerima banner aktif.', versi: 3 }); }
+function doGet() { return json_({ ok: true, pesan: 'Penerima banner aktif.', versi: 4 }); }
 
 function doPost(e) {
   try { return json_(terima_(e)); }
@@ -191,7 +191,7 @@ function folder_() {
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function tolak_(p) { return { ok: false, pesan: p }; }
 function rapi_(t, n) { return String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); }
-function aman_(t) { return /^[=+\-@']/.test(t) ? "'" + t : t; } // tanpa ini, isian yang diawali = dijalankan sebagai rumus
+function aman_(t) { return /^[=+\-@'\d]/.test(t) ? "'" + t : t; } // isian berawalan = ga dijalankan sebagai rumus, dan nomor berawalan 0 ga kehilangan nolnya
 function warna_(w) { return /^#[0-9a-f]{6}$/i.test(String(w)); }
 function hari_() { return Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd'); }
 function tambah_(t, n) { var d = new Date(t + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
