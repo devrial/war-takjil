@@ -34,6 +34,7 @@ Kalau `Kode.gs` diubah nanti, pakai **Kelola deployment > Edit > Versi baru** su
 - Buka link gambarnya kalau ada, cek isinya, lalu centang kolom **Tayang**. Banner tampil di game beberapa menit kemudian.
 - Hapus centangnya untuk menurunkan banner.
 - Ubah kolom **Sampai** (tahun-bulan-tanggal) untuk memperpanjang.
+- Kolom **Sudah bayar** di ujung kanan cuma catatan buat lu. Isinya ga menahan **Tayang** dan ga ikut terkirim ke GitHub.
 - Banner yang lewat tanggal hilang sendiri.
 
 ## Angka main dan banner

@@ -5,7 +5,7 @@
  */
 var REPO = 'devrial/war-takjil', CABANG = 'main', FOLDER = 'game/papan/', ZONA = 'Asia/Jakarta', LEMBAR = 'Banner';
 var ANGKA = { main: ['Angka main', ['Tanggal', 'Dimainkan', 'Map Sore', 'Map Sahur', 'Banner dilewati']], banner: ['Angka banner', ['Tanggal', 'Nama usaha', 'Kode', 'Dilewati', 'Papan & spanduk', 'Gerobak', 'Papan rendah']], rekap: ['Rekap banner', ['Nama usaha', 'Kode', '7 hari terakhir', 'Total', 'Diperbarui', 'Papan & spanduk', 'Gerobak', 'Papan rendah']] };
-var KOLOM = ['Tayang', 'Status', 'Nama usaha', 'Tulisan', 'Kontak di banner', 'WhatsApp', 'Mulai', 'Minggu', 'Sampai', 'Warna', 'Warna huruf', 'Gambar papan', 'Gambar spanduk', 'Masuk', 'Kode', 'Alamat', 'Foto'];
+var KOLOM = ['Tayang', 'Status', 'Nama usaha', 'Tulisan', 'Kontak di banner', 'WhatsApp', 'Mulai', 'Minggu', 'Sampai', 'Warna', 'Warna huruf', 'Gambar papan', 'Gambar spanduk', 'Masuk', 'Kode', 'Alamat', 'Foto', 'Sudah bayar'];
 var K = {}; KOLOM.forEach(function (n, i) { K[n] = i; });
 var GAMBAR = ['papan', 'spanduk', 'foto'];
 var MAKS_ANTRE = 200, MAKS_10_MENIT = 20, MAKS_GAMBAR = 600000;
@@ -38,7 +38,7 @@ function cek() {
 }
 
 /* ---------- menerima kiriman ---------- */
-function doGet() { return json_({ ok: true, pesan: 'Penerima banner aktif.', versi: 4 }); }
+function doGet() { return json_({ ok: true, pesan: 'Penerima banner aktif.', versi: 5 }); }
 
 function doPost(e) {
   try { return json_(terima_(e)); }
@@ -69,8 +69,8 @@ function terima_(e) {
     c.put('masuk', String(n + 1), 600);
     var kode = Utilities.getUuid().slice(0, 8), link = {};
     for (var k in gambar) link[k] = folder_().createFile(Utilities.newBlob(gambar[k], 'image/jpeg', kode + '-' + k + '.jpg')).getUrl();
-    var baris = [false, 'Menunggu dicek', aman_(nama), aman_(rapi_(d.teks, 32)), aman_(rapi_(d.kontak, 28)), "'" + wa, "'" + mulai, lama, '', d.warna, d.tinta, link.papan || '', link.spanduk || '', new Date(), "'" + kode, aman_(rapi_(d.alamat, 40)), gambar.foto ? link.foto : ''];
-    var no = s.getLastRow() + 1; s.getRange(no, 1, 1, baris.length).setValues([baris]); s.getRange(no, 1).insertCheckboxes();
+    var baris = [false, 'Menunggu dicek', aman_(nama), aman_(rapi_(d.teks, 32)), aman_(rapi_(d.kontak, 28)), "'" + wa, "'" + mulai, lama, '', d.warna, d.tinta, link.papan || '', link.spanduk || '', new Date(), "'" + kode, aman_(rapi_(d.alamat, 40)), gambar.foto ? link.foto : '', false];
+    var no = s.getLastRow() + 1; s.getRange(no, 1, 1, baris.length).setValues([baris]); s.getRange(no, 1).insertCheckboxes(); s.getRange(no, K['Sudah bayar'] + 1).insertCheckboxes();
     s.getRange(no, K.Warna + 1).setBackground(d.warna).setFontColor(d.tinta);
     SpreadsheetApp.flush();
   } finally { kunci.releaseLock(); }
@@ -182,7 +182,10 @@ function gh_(cara, jalur, isi) {
   return JSON.parse(r.getContentText());
 }
 function lembar_() { var s = SpreadsheetApp.getActive().getSheetByName(LEMBAR); if (!s) throw new Error('Lembar ' + LEMBAR + ' belum disiapkan.');
-  if (!s.getRange(1, KOLOM.length).getValue()) s.getRange(1, 1, 1, KOLOM.length).setValues([KOLOM]).setFontWeight('bold'); // kolom baru ditambah di ujung kanan
+  if (!s.getRange(1, KOLOM.length).getValue()) { // kolom baru ditambah di ujung kanan
+    s.getRange(1, 1, 1, KOLOM.length).setValues([KOLOM]).setFontWeight('bold');
+    if (s.getLastRow() > 1) s.getRange(2, K['Sudah bayar'] + 1, s.getLastRow() - 1).insertCheckboxes(); // cuma catatan, ga menahan Tayang
+  }
   return s; }
 function folder_() {
   var p = PropertiesService.getScriptProperties(), id = p.getProperty('FOLDER'); if (id) return DriveApp.getFolderById(id);
