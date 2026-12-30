@@ -3,6 +3,8 @@ import { LITE, setLite, U, MAT, rng, clamp, lerp, smooth, makeMaterials, makeSig
 import { loadHuman, poseHuman, hangBag } from './human.js';
 import { loadFolk } from './warga.js';
 import { makeRunner, POSE, applyPose, mixPose, newPose, rollBody, rollStep } from './people.js';
+import { Clouds } from './langit.js';
+import { makeParticles } from './partikel.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
 import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
 import { loadAds, adsAt, adSamples, shuffleAds, dress, runAd } from './papan.js';
@@ -46,7 +48,7 @@ const weak = () => /intel|swiftshader|basic render|radeon\(tm\) graphics/i.test(
 if (touch && (mode === 'ringan' || (navigator.deviceMemory ?? 8) <= 4 || /adreno\D*([3-5]\d\d|6[01]\d)\b|mali-(t|g[357][0-2]\b)|powervr/i.test(gpu))) setLite();
 const PHONE = { max: 2, shadow: 512, refl: 0, msaa: 0, ahead: 3, dens: .5, rays: false, blur: 0 }, PIXELS = { tinggi: .8e6, sedang: .55e6 };
 // Built-in GPUs cannot fill a full screen at 60 fps: same effects, fewer pixels, edges smoothed in the final pass instead of MSAA.
-const LEAN = { msaa: 0, shadow: 1024, dens: .7, ahead: 5 }, BUDGET = 0.85e6;
+const LEAN = { msaa: 0, shadow: 1024, dens: .7, ahead: 5 }, BUDGET = 0.78e6;
 const quality = () => { if (LITE) return PHONE; const k = mode === 'auto' ? (touch ? 'ringan' : weak() ? 'sedang' : 'tinggi') : mode, q = QUAL[k] ?? QUAL.sedang; return weak() && !touch ? { ...q, ...LEAN, dens: Math.min(q.dens, LEAN.dens), ahead: Math.min(q.ahead, LEAN.ahead) } : q; };
 try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: LITE, powerPreference: 'high-performance', stencil: false }); }
 catch { $('load').classList.add('err'); $('loadmsg').textContent = 'Browser ini tidak bisa menjalankan grafik 3D (WebGL 2). Coba aktifkan akselerasi hardware atau pakai browser lain.'; throw new Error('WebGL tidak tersedia'); }
@@ -59,13 +61,14 @@ const sun = new THREE.DirectionalLight(0xffffff, 1), hemi = new THREE.Hemisphere
 sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 44, bottom: -34, near: 1, far: 330 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .035;
 scene.add(sun, sun.target, hemi); if (!LITE) scene.add(fill, fill.target, glowP); fill.position.set(-.4, .8, 1);
 
+const pointH = { value: 600 }; // pixels per metre at one metre, for point sizes
 function resize() {
-  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, Q.max), r = d * scale * (LITE ? Math.min(1, Math.sqrt((PIXELS[mode] ?? .4e6) / (w * h * d * d))) : weak() && !touch ? Math.min(1, Math.sqrt(BUDGET / (w * h * d * d))) : 1); renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * r | 0), Math.max(2, h * r | 0), false);
-  const s = renderer.getSize(new THREE.Vector2()); if (!LITE) post.size(s.x, s.y, Q.msaa); if (Q.refl) mirror.size(s.x * Q.refl, s.y * Q.refl); cam.aspect = w / h; cam.updateProjectionMatrix();
+  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, Q.max), r = d * scale * (LITE ? Math.min(1, Math.sqrt((PIXELS[mode] ?? .38e6) / (w * h * d * d))) : weak() && !touch ? Math.min(1, Math.sqrt(BUDGET / (w * h * d * d))) : 1); renderer.setPixelRatio(1); renderer.setSize(Math.max(2, w * r | 0), Math.max(2, h * r | 0), false);
+  const s = renderer.getSize(new THREE.Vector2()); if (!LITE) post.size(s.x, s.y, Q.msaa); if (Q.refl) mirror.size(s.x * Q.refl, s.y * Q.refl); cam.aspect = w / h; cam.updateProjectionMatrix(); pointH.value = s.y / (2 * Math.tan(cam.fov * Math.PI / 360));
 }
 
 /* ---------- prebuilt pieces ---------- */
-const lib = { side: [[], [], [], []], low: [[], [], [], []], pair: {}, cross: {}, item: {}, obst: {}, icon: {} }, ready = {}; let envs = [], sky, line, home, heroes = [], foes = [], halo;
+const lib = { side: [[], [], [], []], low: [[], [], [], []], pair: {}, cross: {}, item: {}, obst: {}, icon: {} }, ready = {}; let envs = [], clouds, parts, sky, line, home, heroes = [], foes = [], halo;
 let total = 52, done = 0;
 const tick = () => { $('bar').style.width = Math.min(100, ++done / total * 100) + '%'; $('load').setAttribute('aria-valuenow', Math.min(100, done / total * 100) | 0); return new Promise(r => setTimeout(r)); };
 
@@ -78,7 +81,7 @@ async function getHero(i) {
 async function build() {
   let go; const lit = new Promise(r => { go = r; }), cast = loadRivals(lit), crowd = loadFolk(lit); // downloads while the street is being built
   await tick(); await makeMaterials(tick); go(); await Promise.race([Promise.all([document.fonts.load('40px "Lilita One"'), document.fonts.load('700 30px "Baloo 2"')]), new Promise(r => setTimeout(r, 2500))]).catch(() => { }); makeSigns(); await Promise.all([loadAds(), crowd]); await tick();
-  sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
+  setTimeOfDay(.2, null, M.id); clouds = new Clouds(renderer, U, LITE); clouds.bake(); parts = makeParticles(U, LITE, Q.dens, [ZONE[1] * CH, ZONE[2] * CH], pointH); parts.group.visible = !calm; scene.add(parts.group); sky = makeSky(); scene.add(sky); line = skyline(); line.traverse(m => { m.castShadow = false; }); scene.add(line);
   await tick();
   await getHero(who ? 1 : 0); await tick();
   foes = await cast; foes.forEach(f => scene.add(f.root)); await tick();
@@ -223,7 +226,7 @@ function lessonMove(k) {
 const act = {
   left: () => lessonMove('left') && shift(-1), right: () => lessonMove('right') && shift(1),
   up() { if (st !== 'run' || S.stun > .45 || !lessonMove('up')) return; if (S.y <= S.ground + .05 || S.air < .09) { S.vy = 9.4; S.y = Math.max(S.y, S.ground) + .02; S.slide = 0; S.air = 1; play('jump'); } else S.buf = .16; },
-  down() { if (st !== 'run' || S.stun > .45 || !lessonMove('down')) return; if (S.y > S.ground + .1) S.vy = -17; S.slide = .78; play('slide'); }
+  down() { if (st !== 'run' || S.stun > .45 || !lessonMove('down')) return; if (S.y > S.ground + .1) S.vy = -17; S.slide = .78; play('slide'); if (S.y <= S.ground + .1) parts.puff(S.x, S.y, -S.dist - .5, 7, clock, S.speed * .4); }
 };
 function shift(d) { if (st !== 'run') return; const l = clamp(S.lane + d, -1, 1); if (l === S.lane) return; S.prev = S.lane; S.lane = l; play('lane'); const r = foes.find(f => f.lane === l && f.stun <= 0 && f.firm <= 0 && Math.abs(f.d - S.dist) < 1.7 && Math.abs(f.y - S.y) < 1); if (r) knock(r); }
 addEventListener('keydown', e => {
@@ -276,7 +279,7 @@ function shoved(r) {
   if (Math.abs(l) <= 1 && !blocked(obst, l, S.dist + 1, 3)) { S.prev = S.lane; S.lane = l; say(`Disenggol ${r.name}!`, 'bad'); } else if (S.bag > 0) { S.bag--; r.n++; say(`${r.name} nyomot satu ${M.word} dari kresek!`, 'bad'); } drawScore();
 }
 function hit(o) {
-  const t = OBST[o.id]; S.stun = 1; S.spin = calm ? 0 : Math.PI * 4; S.safe = 2.1; S.time -= HIT_COST; S.speed = 3.5; S.streak = 0; S.hitFx = 1; S.slide = 0; play('hit'); if (t.move) play(t.call ?? 'horn');
+  const t = OBST[o.id]; S.stun = 1; S.spin = calm ? 0 : Math.PI * 4; S.safe = 2.1; S.time -= HIT_COST; S.speed = 3.5; S.streak = 0; S.hitFx = 1; S.slide = 0; play('hit'); parts.puff(S.x, S.y, -S.dist, 14, clock, 1.5); if (t.move) play(t.call ?? 'horn');
   let lost = 0; for (const q of S.order) while (q.got > 0 && lost < 1) { q.got--; S.n.list--; S.bag--; S.money = Math.min(S.budget, S.money + Math.ceil(priceOf(q.id) / 2)); lost++; const g = lib.item[q.id].clone(); g.position.set(S.x, S.y + 1.1, -S.dist); fling(g, 1); }
   if (t.h || t.slide) { obst.delete(o); fling(o.g, 2.2); }
   else if (t.plat) S.lane = S.prev !== undefined && S.prev !== S.lane ? S.prev : S.lane || 1;
@@ -300,7 +303,7 @@ function run(dt) {
   const s = S; if (tut && teach(dt)) return; if (!tut) s.time -= dt; const top = tut ? 10.5 : lerp(13.5, 18.5, clamp(s.dist / (GOAL * .8))); s.speed += clamp(top - s.speed, -30 * dt, (s.stun > 0 ? 1 : 9) * dt); s.stun -= dt; s.safe -= dt; s.slide -= dt; s.dist += s.speed * dt;
   const px = s.x; s.x += (s.lane * LANE - s.x) * (1 - Math.exp(-13 * dt)); s.roll = lerp(s.roll, clamp((s.x - px) / dt * -.035, -.32, .32), 1 - Math.exp(-12 * dt));
   const g = platAt(s.x, s.dist); if (s.y <= s.ground + .03 && s.vy <= 0 && g > s.ground - .4 && g - s.y < .75) { s.y = g; s.vy = 0; } s.ground = g > s.y + .75 ? 0 : g;
-  if (s.y > s.ground + .001 || s.vy > 0) { s.vy -= 27 * dt; s.y += s.vy * dt; s.air += dt; if (s.y <= s.ground) { s.y = s.ground; s.vy = 0; s.air = 0; s.land = 1; play('step'); if (s.buf > 0) { s.buf = 0; act.up(); } } } else s.air = 0; s.buf = (s.buf ?? 0) - dt;
+  if (s.y > s.ground + .001 || s.vy > 0) { s.vy -= 27 * dt; s.y += s.vy * dt; s.air += dt; if (s.y <= s.ground) { s.y = s.ground; s.vy = 0; if (s.air > .25) parts.puff(s.x, s.y, -s.dist, 6, clock, s.speed * .35); s.air = 0; s.land = 1; play('step'); if (s.buf > 0) { s.buf = 0; act.up(); } } } else s.air = 0; s.buf = (s.buf ?? 0) - dt;
   while (s.next < s.dist + (Q.ahead > 5 ? 190 : 130)) s.next = spawnRow(s.next); stream(s.dist);
   const slide = s.slide > 0 && s.y < s.ground + .3;
   for (const o of obst) {
@@ -349,7 +352,7 @@ function camera(dt) {
 function world(dt) {
   const s = S, t = st === 'menu' ? .06 : clamp(1 - s.time / LIMIT); night = setTimeOfDay(t, L, M.id); const e = envs[Math.round(t * 5)] ?? null; if (scene.environment !== e) scene.environment = e; scene.environmentIntensity = L.envI * .85;
   const d = tmpV.copy(U.uSunDir.value); d.y = Math.max(d.y, .1); d.normalize(); const gx = Math.round(s.x * .3 * 8) / 8, gz = Math.round((-s.dist - 24) * 2) / 2; sun.target.position.set(gx, 0, gz); sun.position.copy(sun.target.position).addScaledVector(d, 190); sun.target.updateMatrixWorld(); fill.intensity = lerp(.55, .28, night);
-  sky.position.copy(cam.position); line.position.set(0, 0, -s.dist); glowP.position.set(s.x * .4, 4, -s.dist - 2); U.uTorch.value.set(s.x, s.y + 1.1, -s.dist); glowP.intensity = M.night ? 0 : night * 26 * (s.dist < ZONE[1] * CH ? .5 : 1);
+  clouds.tick(clock, dt); parts.tick(clock); sky.position.copy(cam.position); line.position.set(0, 0, -s.dist); glowP.position.set(s.x * .4, 4, -s.dist - 2); U.uTorch.value.set(s.x, s.y + 1.1, -s.dist); glowP.intensity = M.night ? 0 : night * 26 * (s.dist < ZONE[1] * CH ? .5 : 1);
   for (const o of items) { const on = o.hot || !!wanted(o.id); o.a.visible = o.b.visible = on; o.g.rotation.y = clock * 1.9 + o.ph; o.b.rotation.y = -o.g.rotation.y; o.b.position.set(0, 0, 0); o.g.position.y = o.y + Math.sin(clock * 3 + o.ph) * .07; if (o.t) { o.t.position.set(o.lane * LANE, o.y + (o.hot ? 1.35 : .82), -o.z); o.t.visible = o.z - s.dist < 48; } }
   for (let i = debris.length - 1; i >= 0; i--) { const q = debris[i]; q.t -= dt; q.v.y -= 20 * dt; q.g.position.addScaledVector(q.v, dt); if (q.g.position.y < .1) { q.g.position.y = .1; q.v.y *= -.4; q.v.multiplyScalar(.8); } q.g.rotation.x += q.w.x * dt; q.g.rotation.y += q.w.y * dt; q.g.rotation.z += q.w.z * dt; if (q.t < 0) { scene.remove(q.g); debris.splice(i, 1); } }
   if (LITE) blobs(s);
@@ -368,7 +371,7 @@ function draw() {
   scene.updateMatrixWorld(); // once per frame, not once per pass
   renderer.info.reset(); if (LITE) { renderer.setRenderTarget(null); renderer.render(scene, cam); return; }
   renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shRT); renderer.render(scene, shCam); U.uReflOn.value = Q.refl ? 1 : 0; if (Q.refl) mirror.render(scene, cam);
-  const sp = st === 'run' && !tut?.hold ? clamp((S.speed - 7) / 11) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp * .115, rays: Q.rays, dusk: night, hit: S.hitFx });
+  const sp = st === 'run' && !tut?.hold ? clamp((S.speed - 7) / 11) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp, speed: S.speed, rays: Q.rays, dusk: night, hit: S.hitFx });
 }
 
 let marks; function alerts() { marks ??= foes.map(() => { const t = tag('AWAS!', '#b3201b', '#ffffff'); t.scale.set(1.15, .43, 1); scene.add(t); return t; }); foes.forEach((f, i) => { marks[i].visible = f.root.visible && f.tele > 0; marks[i].position.set(f.x, f.y + 2.25, -f.d); }); }
@@ -417,7 +420,7 @@ const mapUi = () => {
 async function pickMap(id) {
   const m = MAPS[id]; if (m === M || swapping) return; swapping = true;
   if (!ready[id]) { done = 0; total = work(m); $('bar').style.width = 0; $('loadmsg').textContent = m.night ? 'Warung sahur lagi pasang tenda...' : 'Pedagang lagi buka lapak...'; $('load').hidden = false; await new Promise(r => setTimeout(r, 40)); }
-  try { await pieces(m); M = m; store.set('map', id); envs = lib.env?.[id] ?? []; glowP.visible = !m.night; heroes.forEach(h => { if (h) h.torch.visible = !!M.night; }); swapping = false; $('load').hidden = true; menu(); document.querySelector(`input[name=map][value=${id}]`).focus({ preventScroll: true }); }
+  try { setTimeOfDay(.2, null, id); clouds.bake(clock); await pieces(m); M = m; store.set('map', id); envs = lib.env?.[id] ?? []; glowP.visible = !m.night; heroes.forEach(h => { if (h) h.torch.visible = !!M.night; }); swapping = false; $('load').hidden = true; menu(); document.querySelector(`input[name=map][value=${id}]`).focus({ preventScroll: true }); }
   catch (e) { console.error(e); swapping = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Map gagal dimuat. Muat ulang halaman, lalu coba lagi.'; }
 }
 function menu() { st = 'menu'; tut = null; $('tip').hidden = true; $('nota').classList.remove('look'); music(false); reset(); tCam = 0; camP.set(0, 0, 0); S.look = null; mapUi(); show('menu'); camera(1); camP.copy(tmpV); $('play').focus({ preventScroll: true }); }
