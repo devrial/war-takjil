@@ -60,7 +60,7 @@ export function updateRivals(foes, dt, ctx) {
   });
 }
 // steps get quicker with speed, but above a sprint the strides get longer instead
-export const stride = v => 5.2 + Math.min(v, 17) * .62 + Math.max(0, v - 17) * .28;
+export const stride = v => 5.2 + Math.min(v, 13) * .62 + Math.max(0, v - 13) * .16;
 export function animateRivals(foes, dt, clock, run) {
   for (const r of foes) {
     if (!run) r.v = Math.max(0, r.v - 9 * dt), r.d += r.v * dt; r.phase += dt * stride(r.v) * (r.v > .4 ? 1 : 0); const t = r.tmp;

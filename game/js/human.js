@@ -37,7 +37,7 @@ function sprintHeight(r, H) {
   for (let i = 0; i < STEP; i++) { POSE.sprint(sprint, i / STEP * Math.PI, r.reach); applyPose(r, sprint); r.bones.hips.position.y = 0; r.root.updateMatrixWorld(true); need.push(Math.max(...['ftL', 'ftR', 'toL', 'toR'].map(n => rest(n) - low(n)), ...['toL', 'toR'].map(n => -spot.set(0, -rest(n), -.075).applyMatrix4(r.bones[n].matrixWorld).y))); } // the last pair is the tip of the shoe
   // half a stride per table: the right foot lands at .05 turns and lifts off at .27
   const at = t => need[Math.round(t * 2 * STEP) % STEP], up = .27, down = .55;
-  return need.map((v, i) => { let t = i / STEP / 2; if (t < .05) t += .5; if (t <= up) return v; const u = (t - up) / (down - up); return Math.max(v, lerp(at(up), at(down), u) + .055 * 4 * u * (1 - u)); });
+  return need.map((v, i) => { let t = i / STEP / 2; if (t < .05) t += .5; if (t <= up) return v; const u = (t - up) / (down - up); return Math.max(v, lerp(at(up), at(down), u) + .04 * 4 * u * (1 - u)); });
 }
 // Below a sprint the runner uses the motion-captured jog, blended over the hand-made poses while the runner is on the ground.
 export function poseHuman(r, roll, on, phase, dt, speed = 0) {
