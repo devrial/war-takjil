@@ -162,10 +162,15 @@ const curve = Array.from({ length: 64 }, (_, i) => { // smooth closed curve thro
 });
 const legAt = (t, j) => { t = (t - Math.floor(t)) * 64; const i = t | 0; return curve[i][j] + (curve[(i + 1) % 64][j] - curve[i][j]) * (t - i); };
 export const POSE = {
-  // g: how far the limbs reach, less than 1 in long clothes so the cloth does not stretch
-  sprint(a, p, g = 1) {
-    a.fill(0); const s = Math.sin(p - .15); for (const [n, o] of [['L', .45], ['R', .95]]) { const t = p / (2 * Math.PI) + o; set(a, 'th' + n, legAt(t, 0) * g + .06, 0, n === 'L' ? .09 : -.09); set(a, 'sh' + n, -legAt(t, 1) * (.35 + .65 * g)); set(a, 'ft' + n, legAt(t, 2)); }
-    set(a, 'hips', 0, .07 * s, .05 * Math.cos(p)); set(a, 'spine', -.11, -.09 * s); set(a, 'chest', -.13, -.27 * s, -.04 * Math.cos(p)); set(a, 'neck', .1, .1 * s); set(a, 'head', .13, .13 * s);
+  // g: how far the limbs reach, less than 1 in long clothes so the cloth does not stretch. near: how much the thighs lean in under the body
+  sprint(a, p, g = 1, near = .09, plumb = 0) {
+    a.fill(0); const s = Math.sin(p - .15), yaw = .07 * s, roll = .05 * Math.cos(p);
+    for (const [n, o, d] of [['L', .45, 1], ['R', .95, -1]]) {
+      const t = p / (2 * Math.PI) + o, th = legAt(t, 0) * g + .06, k = legAt(t, 1) * (.35 + .65 * g), z = d * near;
+      // plumb: cancel the sideways drift from thigh, hip turn and hip tilt, so the shin swings straight back; its value also turns the toes forward
+      set(a, 'th' + n, th, 0, z); set(a, 'sh' + n, -k, 0, plumb ? yaw * Math.sin(th - k) - roll * Math.cos(th - k) - z * Math.cos(k) : 0); set(a, 'ft' + n, legAt(t, 2), -d * plumb);
+    }
+    set(a, 'hips', 0, yaw, roll); set(a, 'spine', -.11, -.09 * s); set(a, 'chest', -.13, -.27 * s, -.04 * Math.cos(p)); set(a, 'neck', .1, .1 * s); set(a, 'head', .13, .13 * s);
     // elbows stay bent and close to the ribs, hands travel between the hip and the lower chest
     arms(a, -.42 - .62 * s, -.42 + .62 * s, 1.72 - .16 * s, 1.72 + .16 * s, .05, .05); a[I.faL + 2] = .42; a[I.faR + 2] = -.42; a[N + 1] = -.12;
   },
