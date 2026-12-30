@@ -57,6 +57,7 @@ Form buat pemilik usaha ada di `pasang.html`. Isiannya masuk ke Google Sheets, d
 ## Isi folder
 
 - `index.html`, `style.css`: halaman website
+- `ikon/`: ikon untuk tab browser dan layar utama HP
 - `media/`: video demo dan gambar, semuanya diambil dari dalam game
 - `game/index.html`: tampilan dan menu game
 - `game/js/main.js`: aturan main, kamera, skor, budget
