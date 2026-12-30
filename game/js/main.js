@@ -6,12 +6,14 @@ import { makeRunner, POSE, applyPose, mixPose, newPose, rollBody, rollStep } fro
 import { Clouds } from './langit.js';
 import { makeParticles } from './partikel.js';
 import { CH, ITEMS, OBST, buildItem, buildObst, platH, sideOffice, sidePasar, sideKampung, sideWarung, lowDetail, mergeSides, setFolk, cross, skyline, homeEnd, laneMarks } from './props.js';
-import { CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
+import { stride, CAST, loadRivals, resetRivals, updateRivals, animateRivals, blocked } from './rivals.js';
 import { loadAds, adsAt, adSamples, shuffleAds, dress, runAd } from './papan.js';
 import { runStart, tally, send, waiting } from './hitung.js';
-import { initAudio, setSound, hold, play, music } from './audio.js';
+import { initAudio, setSound, hold, play, music, tempo } from './audio.js';
 
-const $ = id => document.getElementById(id), LANE = 2.5, CHUNKS = 43, GOAL = CHUNKS * CH, ZONE = [0, 13, 28], LIMIT = 150, HIT_COST = 6;
+const $ = id => document.getElementById(id), LANE = 2.5, CHUNKS = 43, GOAL = CHUNKS * CH, ZONE = [0, 13, 28], LIMIT = 120, HIT_COST = 6;
+// Running speed in m/s at a distance: grows by the same amount every second, from 13 at the office to 27 near home.
+const pace = d => Math.sqrt(169 + 560 * clamp(d / (GOAL * .9)));
 const PTS = { list: 100, off: 10, hot: 300, trap: -50, order: 500, change: 10, home: 300, sec: 10 }, RANK = [500, 300, 150, 0, 0];
 // prices are in thousands of rupiah; a note comes with its cost plus a little slack
 const SLACK = 1.22, rp = n => `Rp${n}.000`;
@@ -168,7 +170,7 @@ function pick() { const R = S.R, t = R(); if (t < .2) return M.trap[R() * 3 | 0]
 
 // Every row leaves at least one lane that can be passed; trucks reserve their lane.
 function spawnRow(z) {
-  const R = S.R, seg = segOf(z / CH | 0), zn = M.zones[seg], hard = clamp(z / GOAL), lanes = [-1, 0, 1].sort(() => R() - .5), free = l => S.block[l + 1] < z, gap = lerp(24, 27, hard);
+  const R = S.R, seg = segOf(z / CH | 0), zn = M.zones[seg], hard = clamp(z / GOAL), lanes = [-1, 0, 1].sort(() => R() - .5), free = l => S.block[l + 1] < z, gap = pace(z) * lerp(1.8, 1.34, hard); // rows sit a fixed time apart, not a fixed distance
   if (z > GOAL - 60) return z + 1e9;
   if (z > S.nextHot && z < GOAL - 160) { // one last portion, and everybody wants it
     S.nextHot = z + 330; const w = S.order.filter(o => o.got < o.need), id = (w[0] ?? S.order[0]).id, l = R() * 3 - 1 | 0; if (S.block.every(b => b < z)) { const pull = foes.map(() => -5 + R() * 7.5); pull[R() * 4 | 0] = 1.5 + R() * 2; putItem(id, l, z + 14, 0, { hot: 1, pull }); return z + 14 + gap * .7; }
@@ -300,21 +302,21 @@ function burst(p, col, n) { const c = new THREE.Color(col).multiplyScalar(2.4), 
 /* ---------- update ---------- */
 const platAt = (x, d) => { let h = 0; for (const o of obst) if (OBST[o.id].plat && Math.abs(o.g.position.x - x) < 1.15) h = Math.max(h, platH(o.z - d)); return h; };
 function run(dt) {
-  const s = S; if (tut && teach(dt)) return; if (!tut) s.time -= dt; const top = tut ? 10.5 : lerp(13.5, 18.5, clamp(s.dist / (GOAL * .8))); s.speed += clamp(top - s.speed, -30 * dt, (s.stun > 0 ? 1 : 9) * dt); s.stun -= dt; s.safe -= dt; s.slide -= dt; s.dist += s.speed * dt;
+  const s = S; if (tut && teach(dt)) return; if (!tut) s.time -= dt; const top = tut ? 10.5 : Math.min(pace(s.dist), 13 + Math.max(0, GOAL - s.dist) * .25); tempo(tut ? 0 : clamp((s.speed - 13) / 14)); s.speed += clamp(top - s.speed, -30 * dt, (s.stun > 0 ? 1 : 9) * dt); s.stun -= dt; s.safe -= dt; s.slide -= dt; s.dist += s.speed * dt;
   const px = s.x; s.x += (s.lane * LANE - s.x) * (1 - Math.exp(-13 * dt)); s.roll = lerp(s.roll, clamp((s.x - px) / dt * -.035, -.32, .32), 1 - Math.exp(-12 * dt));
   const g = platAt(s.x, s.dist); if (s.y <= s.ground + .03 && s.vy <= 0 && g > s.ground - .4 && g - s.y < .75) { s.y = g; s.vy = 0; } s.ground = g > s.y + .75 ? 0 : g;
   if (s.y > s.ground + .001 || s.vy > 0) { s.vy -= 27 * dt; s.y += s.vy * dt; s.air += dt; if (s.y <= s.ground) { s.y = s.ground; s.vy = 0; if (s.air > .25) parts.puff(s.x, s.y, -s.dist, 6, clock, s.speed * .35); s.air = 0; s.land = 1; play('step'); if (s.buf > 0) { s.buf = 0; act.up(); } } } else s.air = 0; s.buf = (s.buf ?? 0) - dt;
   while (s.next < s.dist + (Q.ahead > 5 ? 190 : 130)) s.next = spawnRow(s.next); stream(s.dist);
-  const slide = s.slide > 0 && s.y < s.ground + .3;
+  const slide = s.slide > 0 && s.y < s.ground + .3, sweep = Math.max(0, s.speed * dt * .5 - .5); // slow frames at full speed must not skip thin things
   for (const o of obst) {
-    const t = OBST[o.id]; if (t.move) { const d = o.meet - s.dist; o.z = o.meet + d * t.move; o.g.position.z = -o.z; if (t.call) o.g.position.y = Math.abs(Math.sin(clock * 8)) * .05; if (!o.hk && d < 42) { o.hk = 1; play(t.call ?? 'horn'); } } if (o.z < s.dist - 16) { scene.remove(o.g); obst.delete(o); continue; }
-    if (s.safe > 0 || o.dead) continue; const dz = Math.abs(o.z - s.dist), dx = Math.abs(o.lane * LANE - s.x);
+    const t = OBST[o.id]; if (t.move) { const d = o.meet - s.dist; o.z = o.meet + d * t.move; o.g.position.z = -o.z; if (t.call) o.g.position.y = Math.abs(Math.sin(clock * 8)) * .05; if (!o.hk && d < s.speed * 2.5) { o.hk = 1; play(t.call ?? 'horn'); } } if (o.z < s.dist - 16) { scene.remove(o.g); obst.delete(o); continue; }
+    if (s.safe > 0 || o.dead) continue; const dz = Math.max(0, Math.abs(o.z - s.dist) - sweep), dx = Math.abs(o.lane * LANE - s.x);
     if (t.plat) { const lz = o.z - s.dist; if (dx < 1.45 && lz < 3 && lz > -8 && s.y < 1) hit(o); continue; }
     if (dz > t.d + .25 || dx > 1.2) continue; const y = s.y; if (t.h ? y < t.h - .28 : t.slide ? !slide : y < (t.top ?? 9)) { hit(o); break; }
   }
   if (!tut) updateRivals(foes, dt, { s, items, obst, top, goal: GOAL, take: foeTake, shove: shoved, warn: () => play('tick') });
-  for (const o of items) if (o.hot && !o.told && o.z - s.dist < 62) { o.told = 1; play('horn'); say(`Sisa 1 ${itemName(o.id)}! Rebut!`, 'war'); }
-  for (const o of items) { if (o.z < s.dist - 5) { dropItem(o); continue; } if (Math.abs(o.z - s.dist) < .95 && Math.abs(o.lane * LANE - s.x) < 1.05 && Math.abs(o.y - .1 - (s.y + (slide ? .45 : .95))) < 1.15) take(o); }
+  for (const o of items) if (o.hot && !o.told && o.z - s.dist < Math.max(62, s.speed * 3.4)) { o.told = 1; play('horn'); say(`Sisa 1 ${itemName(o.id)}! Rebut!`, 'war'); }
+  for (const o of items) { if (o.z < s.dist - 5) { dropItem(o); continue; } if (Math.abs(o.z - s.dist) < .95 + sweep && Math.abs(o.lane * LANE - s.x) < 1.05 && Math.abs(o.y - .1 - (s.y + (slide ? .45 : .95))) < 1.15) take(o); }
   const z = segOf(s.dist / CH | 0); if (z !== s.zone) { if (s.zone !== undefined) say(M.enter[z]); s.zone = z; }
   tally(s.dist, M.id, chunks, CH, obst);
   if (s.dist >= GOAL - 7) finish(true); else if (s.time <= 0) { s.time = 0; finish(false); }
@@ -323,7 +325,7 @@ function animate(dt) {
   const s = S, h = hero, k = 1 - Math.exp(-dt * 16); s.spin = rollStep(s.spin, s.y > s.ground + .1 || s.slide > 0 ? dt * 2 : dt); if (st === 'menu') POSE.idle(pTarget, clock);
   else if (st === 'end') s.arrived ? (s.speed > 1 ? POSE.run(pTarget, s.phase, .7, h.w) : POSE.cheer(pTarget, clock)) : s.speed > 1 ? POSE.run(pTarget, s.phase, .6, h.w) : POSE.idle(pTarget, clock);
   else if (s.spin > .55) POSE.tuck(pTarget, clock); else if (s.stun > .15 && s.spin <= 0) POSE.fall(pTarget, clock); else if (s.slide > 0 && s.y < s.ground + .5) POSE.slide(pTarget); else if (s.y > s.ground + .12) POSE.jump(pTarget, s.vy / 9); else POSE.run(pTarget, s.phase, 1, h.w);
-  const o = s.phase; s.phase += dt * (5.2 + s.speed * .62) * (s.speed > .3 ? 1 : 0); if (Math.floor(o / Math.PI) !== Math.floor(s.phase / Math.PI) && s.y <= s.ground + .02 && s.slide <= 0 && s.speed > 2) play('step');
+  const o = s.phase; s.phase += dt * stride(s.speed) * (s.speed > .3 ? 1 : 0); if (Math.floor(o / Math.PI) !== Math.floor(s.phase / Math.PI) && s.y <= s.ground + .02 && s.slide <= 0 && s.speed > 2) play('step');
   const running = pTarget && st === 'run' && s.stun <= .15 && s.spin <= 0 && s.slide <= 0 && s.y <= s.ground + .12; s.blend = running ? Math.min(1, (s.blend ?? 0) + dt * 6) : 0; mixPose(h.pose, pTarget, running ? Math.max(k, s.blend) : k); if (h.human) poseHuman(h, s.roll, s.speed > 1 && (running || st === 'end'), s.phase, dt); else applyPose(h, h.pose, s.roll);
   h.root.position.set(s.x, s.y, -s.dist); h.root.rotation.y = s.roll * .9 + (st === 'menu' ? -.5 : 0); if (s.spin > 0) { rollBody(h, s.spin, .22, s.y); if (h.human) hangBag(h, s.phase); } const b = clamp((s.n.list + s.n.off) / 14); h.bag.scale.setScalar(lerp(h.bag.scale.x, s.n.list + s.n.off ? .75 + b * .75 : .001, k)); if (!h.human) h.bag.rotation.set(-h.bones.faL.rotation.x - h.bones.uaL.rotation.x + Math.sin(s.phase) * .3, 0, 0);
   h.root.visible = !(st === 'run' && s.safe > 0 && s.stun <= 0 && s.spin <= 0 && (clock * 14 | 0) % 2);
@@ -336,14 +338,14 @@ function freeArea(panel) {
 }
 const wide = () => clamp((innerWidth / innerHeight - .55) / 1.1);
 function camera(dt) {
-  const s = S, w = wide(), z = -s.dist, sh = calm ? 0 : s.hitFx * .22, sp = clamp((s.speed - 8) / 10);
+  const s = S, w = wide(), z = -s.dist, sh = calm ? 0 : s.hitFx * .22, sp = clamp((s.speed - 11) / 16);
   let ox = 0, oy = 0;
   if (st === 'menu') {
     const a = calm ? .16 : .16 + Math.sin(clock * .16) * .07, f = freeArea($('menu').firstElementChild), d = 5.1, part = Math.min(f.h * .8, f.w * 1.5) / innerHeight;
     look.set(0, .9, z); tmpV.set(Math.sin(a) * d, 1.0, z + Math.cos(a) * d); cam.fov = clamp(2 * Math.atan(1.8 / part / 2 / d) * 180 / Math.PI, 24, 82); ox = innerWidth / 2 - f.x; oy = innerHeight / 2 - f.y;
   }
   else if (st === 'end' && s.arrived) { const t = smooth(0, 3, s.endT); tmpV.set(s.x + lerp(0, 1.5, t), lerp(3.2, 1.9, t), z + lerp(5.4, 4.4, t)); look.set(lerp(s.x, .2, t), 1.5, z - 6); cam.fov = lerp(62, innerWidth < innerHeight ? 84 : 52, t); }
-  else { tmpV.set(s.x * .74, 3.15 + s.y * .62 + lerp(.55, 0, w), z + lerp(6.0, 5.0, w)); look.set(s.x * .62, 1.35 + s.y * .5, z - 7.5); cam.fov = lerp(lerp(70, 60, w), lerp(76, 67, w), calm ? 0 : sp); }
+  else { tmpV.set(s.x * .74, 3.15 + s.y * .62 + lerp(.55, 0, w), z + lerp(6.0, 5.0, w)); look.set(s.x * .62, 1.35 + s.y * .5, z - 7.5); cam.fov = lerp(lerp(71, 61, w), lerp(86, 78, w), calm ? 0 : sp); }
   if (st === 'end' && s.shown) { const f = freeArea($('end').firstElementChild); ox = innerWidth / 2 - f.x; oy = innerHeight / 2 - f.y; }
   const vk = dt >= 1 ? 1 : 1 - Math.exp(-dt * 5); view.x += (ox - view.x) * vk; view.y += (oy - view.y) * vk; cam.setViewOffset(innerWidth, innerHeight, view.x, view.y, innerWidth, innerHeight);
   const k = tCam > 0 ? 1 - Math.exp(-dt * 4.2) : 1; tCam = Math.max(0, tCam - dt); s.cz ??= z; const move = z - s.cz; s.cz = z; camP.z += move; s.look ??= look.clone(); s.look.z += move; camP.lerp(tmpV, k === 1 ? 1 - Math.exp(-dt * 11) : k); s.look.lerp(look, k === 1 ? 1 - Math.exp(-dt * 13) : k);
@@ -371,7 +373,7 @@ function draw() {
   scene.updateMatrixWorld(); // once per frame, not once per pass
   renderer.info.reset(); if (LITE) { renderer.setRenderTarget(null); renderer.render(scene, cam); return; }
   renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(shRT); renderer.render(scene, shCam); U.uReflOn.value = Q.refl ? 1 : 0; if (Q.refl) mirror.render(scene, cam);
-  const sp = st === 'run' && !tut?.hold ? clamp((S.speed - 7) / 11) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp, speed: S.speed, rays: Q.rays, dusk: night, hit: S.hitFx });
+  const sp = st === 'run' && !tut?.hold ? clamp((S.speed - 7) / 9) : 0; post.render(scene, cam, { blur: calm ? 0 : Q.blur * sp, speed: S.speed, rays: Q.rays, dusk: night, hit: S.hitFx });
 }
 
 let marks; function alerts() { marks ??= foes.map(() => { const t = tag('AWAS!', '#b3201b', '#ffffff'); t.scale.set(1.15, .43, 1); scene.add(t); return t; }); foes.forEach((f, i) => { marks[i].visible = f.root.visible && f.tele > 0; marks[i].position.set(f.x, f.y + 2.25, -f.d); }); }

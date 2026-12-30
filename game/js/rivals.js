@@ -30,7 +30,7 @@ export function updateRivals(foes, dt, ctx) {
     r.stun -= dt; r.slide -= dt; r.cool -= dt; r.wt -= dt; r.think -= dt; r.firm -= dt; let off = r.d - s.dist;
     if (r.wt < 0) { r.wt = 2.6 + Math.random() * 3.4; r.want = Math.random() < .55 ? 2 + Math.random() * 10 : -7 + Math.random() * 9; }
     let want = r.want; if (hot) want = hot.pull[i]; if (r.tele > 0) want = 0; if (s.dist > ctx.goal - 90) want = -16;
-    const v = r.stun > 0 ? top * .35 : top + clamp((want - off) * .75, -5, 3.4); r.v = lerp(r.v, v, 1 - Math.exp(-6 * dt)); const before = r.d; r.d = Math.min(r.d + r.v * dt, s.dist + 30);
+    const v = r.stun > 0 ? top * .35 : top + clamp((want - off) * .75, -.3 * top, .2 * top); r.v = lerp(r.v, v, 1 - Math.exp(-6 * dt)); const before = r.d; r.d = Math.min(r.d + r.v * dt, s.dist + 30);
     if (off < -24) { r.d = s.dist - 20; r.stun = 0; r.lane = [0, -1, 1].find(l => !blocked(obst, l, r.d, 3)) ?? r.lane; r.x = r.lane * 2.5; }
     // keep a body length between runners in one lane
     for (const q of [...foes, null]) { if (q === r) continue; const qd = q ? q.d : s.dist, ql = q ? q.lane : s.lane, g = r.d - qd; if (ql === r.lane && Math.abs(g) < 1.7 && r.stun <= 0) r.d += (g >= 0 ? 1 : -1) * Math.min(3.2 * dt, 1.7 - Math.abs(g)); }
@@ -41,7 +41,7 @@ export function updateRivals(foes, dt, ctx) {
       r.think = ACT; let best = r.lane, bc = 1e9;
       for (const l of [-1, 0, 1]) {
         if (Math.abs(l - r.lane) > 1) continue; let c = l === r.lane ? 0 : 3; if (l !== r.lane && blocked(obst, l, r.d + 2, 2.6)) c += 400;
-        for (const o of obst) { const t = OBST[o.id], z = o.z - r.d; if (o.lane === l && !o.dead && heavy(t) && z > -t.d - 1 && z < t.d + (t.move ? 30 : 20)) c += 120; }
+        for (const o of obst) { const t = OBST[o.id], z = o.z - r.d; if (o.lane === l && !o.dead && heavy(t) && z > -t.d - 1 && z < t.d + r.v * (t.move ? 1.9 : 1.25)) c += 120; }
         for (const o of items) { const z = o.z - r.d; if (o.lane !== l || z < .5 || z > 22 || o.trap) continue; if (!r.seen.has(o)) r.seen.set(o, Math.random()); c -= o.hot ? 60 : r.seen.get(o) < .62 ? 14 : 0; }
         for (const o of items) if (o.trap && o.lane === l && o.z > r.d && o.z < r.d + 9) c += 9;
         if (l !== r.lane && l === s.lane && Math.abs(r.d - s.dist) < 2.4) c += 30; if (l === s.lane && r.d < s.dist) c += 12; if (c < bc) { bc = c; best = l; }
@@ -59,9 +59,11 @@ export function updateRivals(foes, dt, ctx) {
     const px = r.x; r.x += ((r.lane * 2.5 + (r.tele > 0 ? Math.sign(s.x - r.x) * .5 : 0)) - r.x) * (1 - Math.exp(-11 * dt)); r.roll = lerp(r.roll, clamp((r.x - px) / dt * -.035, -.32, .32), 1 - Math.exp(-12 * dt));
   });
 }
+// steps get quicker with speed, but above a sprint the strides get longer instead
+export const stride = v => 5.2 + Math.min(v, 17) * .62 + Math.max(0, v - 17) * .28;
 export function animateRivals(foes, dt, clock, run) {
   for (const r of foes) {
-    if (!run) r.v = Math.max(0, r.v - 9 * dt), r.d += r.v * dt; r.phase += dt * (5.2 + r.v * .62) * (r.v > .4 ? 1 : 0); const t = r.tmp;
+    if (!run) r.v = Math.max(0, r.v - 9 * dt), r.d += r.v * dt; r.phase += dt * stride(r.v) * (r.v > .4 ? 1 : 0); const t = r.tmp;
     r.spin = rollStep(r.spin, dt); if (r.spin > .55) POSE.tuck(t, clock); else if (r.v < .8) POSE.idle(t, clock + r.phase); else if (r.stun > .15) POSE.fall(t, clock); else if (r.slide > 0 && r.y < .3) POSE.slide(t); else if (r.vy !== 0) POSE.jump(t, r.vy / 9); else POSE.run(t, r.phase, 1, r.w);
     mixPose(r.pose, t, r.vy === 0 && r.stun <= 0 && r.slide <= 0 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 16)); if (r.human) poseHuman(r, r.roll, r.v >= .8 && r.stun <= .15 && r.spin <= 0 && !(r.slide > 0 && r.y < .3) && r.vy === 0, r.phase, dt); else applyPose(r, r.pose, r.roll); r.root.position.set(r.x, r.y, -r.d); r.root.rotation.y = r.roll * .9; if (r.spin > 0) { rollBody(r, r.spin, r.tilt, r.y); if (r.human) hangBag(r, r.phase); }
     r.bag.scale.setScalar(lerp(r.bag.scale.x, r.n ? .7 + Math.min(r.n, 20) * .035 : .001, .2)); if (!r.human) r.bag.rotation.set(-r.bones.faL.rotation.x - r.bones.uaL.rotation.x + Math.sin(r.phase) * .3, 0, 0);

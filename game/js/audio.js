@@ -1,5 +1,6 @@
 // All sound is synthesised: rebana rhythm, plucked melody, effects and the bedug at maghrib.
-let A, out, mus, noise, timer, step = 0, next = 0, on = true;
+let A, out, mus, noise, timer, step = 0, next = 0, on = true, bpm = 112;
+export const tempo = k => { bpm = 112 + 30 * k; }; // the music speeds up with the runner
 export function initAudio() {
   if (A) { A.resume(); return; }
   try { A = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
@@ -31,7 +32,7 @@ export function music(play, night) { // the night map swaps the melody for bambo
       const t = next, c = night ? '' : DUM[step % 16], bar = step >> 4; if (c === 'D') { tone(105, t, .22, .75, 'sine', 62, mus); hiss(t, .03, .15, 300, 1, mus); } if (c === 't') hiss(t, .06, .5, 2300, 1.6, mus); if (step % 2) hiss(t, .03, .1, 7000, 2, mus, 'highpass');
       if (night) { if (KEN[step % 16] === 'k') { const f = step % 16 % 5 ? 700 : 930; tone(f, t, .08, .34, 'triangle', f * .76, mus); hiss(t, .02, .12, 1600, 3, mus); } if (step % 16 === 0) tone(92, t, .24, .5, 'sine', 58, mus); if (step % 8 > 5) tone(4300, t, .05, .035, 'sine', 4250, mus); }
       const m = night && bar % 4 < 2 ? -1 : MEL[step % 32]; if (m >= 0 && bar % 8 !== 7) { const f = 293.7 * Math.pow(2, m / 12); tone(f, t, .34, .22, 'triangle', f, mus); tone(f * 2, t, .1, .06, 'sawtooth', f * 2, mus); if (bar % 8 > 3) tone(f * 2.003, t + .02, .26, .08, 'triangle', f * 2, mus); }
-      if (step % 8 === 0) tone(73.4 * Math.pow(2, BASS[bar % 4] / 12), t, .5, .4, 'triangle', 73, mus); step++; next += 60 / 112 / 4;
+      if (step % 8 === 0) tone(73.4 * Math.pow(2, BASS[bar % 4] / 12), t, .5, .4, 'triangle', 73, mus); step++; next += 60 / bpm / 4;
     }
   }, 60);
 }
