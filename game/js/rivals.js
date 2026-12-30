@@ -65,7 +65,7 @@ export function animateRivals(foes, dt, clock, run) {
   for (const r of foes) {
     if (!run) r.v = Math.max(0, r.v - 9 * dt), r.d += r.v * dt; r.phase += dt * stride(r.v) * (r.v > .4 ? 1 : 0); const t = r.tmp;
     r.spin = rollStep(r.spin, dt); if (r.spin > .55) POSE.tuck(t, clock); else if (r.v < .8) POSE.idle(t, clock + r.phase); else if (r.stun > .15) POSE.fall(t, clock); else if (r.slide > 0 && r.y < .3) POSE.slide(t); else if (r.vy !== 0) POSE.jump(t, r.vy / 9); else POSE.run(t, r.phase, 1, r.w);
-    mixPose(r.pose, t, r.vy === 0 && r.stun <= 0 && r.slide <= 0 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 16)); if (r.human) poseHuman(r, r.roll, r.v >= .8 && r.stun <= .15 && r.spin <= 0 && !(r.slide > 0 && r.y < .3) && r.vy === 0, r.phase, dt); else applyPose(r, r.pose, r.roll); r.root.position.set(r.x, r.y, -r.d); r.root.rotation.y = r.roll * .9; if (r.spin > 0) { rollBody(r, r.spin, r.tilt, r.y); if (r.human) hangBag(r, r.phase); }
+    mixPose(r.pose, t, r.vy === 0 && r.stun <= 0 && r.slide <= 0 ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 16)); if (r.human) poseHuman(r, r.roll, r.v >= .8 && r.stun <= .15 && r.spin <= 0 && !(r.slide > 0 && r.y < .3) && r.vy === 0, r.phase, dt, r.v); else applyPose(r, r.pose, r.roll); r.root.position.set(r.x, r.y, -r.d); r.root.rotation.y = r.roll * .9; if (r.spin > 0) { rollBody(r, r.spin, r.tilt, r.y); if (r.human) hangBag(r, r.phase); }
     r.bag.scale.setScalar(lerp(r.bag.scale.x, r.n ? .7 + Math.min(r.n, 20) * .035 : .001, .2)); if (!r.human) r.bag.rotation.set(-r.bones.faL.rotation.x - r.bones.uaL.rotation.x + Math.sin(r.phase) * .3, 0, 0);
   }
 }

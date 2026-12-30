@@ -154,7 +154,20 @@ export function makeRunner(o) {
 const I = Object.fromEntries(NAMES.map((n, i) => [n, i * 3])), N = NAMES.length * 3;
 const set = (a, n, x = 0, y = 0, z = 0) => { a[I[n]] = x; a[I[n] + 1] = y; a[I[n] + 2] = z; };
 const arms = (a, l, r, el, er, zl = .06, zr = .06) => { set(a, 'uaL', l, 0, T - zl); set(a, 'uaR', r, 0, -T + zr); set(a, 'faL', el); set(a, 'faR', er); };
+// One sprinting leg over a full stride, in degrees: [moment, thigh forward, knee bend, toes up]. The foot lands at 0 and leaves the road at .22.
+const LEG = [[0, 28, 22, 2], [.07, 9, 34, 14], [.15, -10, 27, 4], [.22, -25, 18, -30], [.32, -21, 66, -30], [.42, 4, 112, -14], [.52, 38, 122, 0], [.62, 66, 98, 8], [.70, 74, 74, 10], [.80, 62, 42, 8], [.90, 44, 17, 6]];
+const curve = Array.from({ length: 64 }, (_, i) => { // smooth closed curve through the keys
+  const t = i / 64, n = LEG.length; let k = 0; while (k < n - 1 && LEG[k + 1][0] <= t) k++; const at = j => { const q = LEG[(j + n) % n]; return [q[0] + Math.floor(j / n), q[1], q[2], q[3]]; }, a = at(k - 1), b = at(k), c = at(k + 1), d = at(k + 2), h = c[0] - b[0], u = (t - b[0]) / h;
+  return [1, 2, 3].map(j => { const m0 = (c[j] - a[j]) / (c[0] - a[0]) * h, m1 = (d[j] - b[j]) / (d[0] - b[0]) * h; return ((2 * u ** 3 - 3 * u * u + 1) * b[j] + (u ** 3 - 2 * u * u + u) * m0 + (3 * u * u - 2 * u ** 3) * c[j] + (u ** 3 - u * u) * m1) * Math.PI / 180; });
+});
+const legAt = (t, j) => { t = (t - Math.floor(t)) * 64; const i = t | 0; return curve[i][j] + (curve[(i + 1) % 64][j] - curve[i][j]) * (t - i); };
 export const POSE = {
+  // g: how far the limbs reach, less than 1 in long clothes so the cloth does not stretch
+  sprint(a, p, g = 1) {
+    a.fill(0); const s = Math.sin(p - .15); for (const [n, o] of [['L', .45], ['R', .95]]) { const t = p / (2 * Math.PI) + o; set(a, 'th' + n, legAt(t, 0) * g + .06, 0, 0); set(a, 'sh' + n, -legAt(t, 1) * (.35 + .65 * g)); set(a, 'ft' + n, legAt(t, 2)); }
+    set(a, 'hips', 0, .17 * s, .05 * Math.cos(p)); set(a, 'spine', -.11, -.14 * s); set(a, 'chest', -.13, -.27 * s, -.04 * Math.cos(p)); set(a, 'neck', .1, .1 * s); set(a, 'head', .13, .13 * s);
+    arms(a, -.22 - .98 * s * g, -.22 + .98 * s * g, 1.62 - .34 * s, 1.62 + .34 * s, .16, .16); a[N + 1] = -.12;
+  },
   run(a, p, k = 1, w = 0) {
     a.fill(0); const s = Math.sin(p), leg = (n, q) => { const S = Math.sin(q); set(a, 'th' + n, .28 * k + (S > 0 ? .98 : .72) * S * k); set(a, 'sh' + n, -(.22 + 1.62 * Math.pow(Math.max(0, Math.cos(q + .3)), 1.4)) * k); set(a, 'ft' + n, -.55 * Math.max(0, -Math.sin(q + .35)) * k + .12 * Math.max(0, S)); };
     leg('L', p); leg('R', p + Math.PI); set(a, 'hips', 0, .16 * s, .05 * Math.cos(p)); set(a, 'spine', -.1, -.12 * s); set(a, 'chest', -.1, -.24 * s, -.03 * Math.cos(p)); set(a, 'neck', .08, .1 * s); set(a, 'head', .08, .1 * s);
@@ -183,6 +196,7 @@ export function rollBody(r, spin, side, floor) {
 const floor01 = a => Math.min(1, Math.max(0, -a[N] / .3));
 export const rollStep = (spin, dt) => Math.max(0, spin - dt * (6.5 + spin * .5));
 export const mixPose = (a, b, k) => { for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * k; };
+export const jointOf = n => I[n], LEAN = N + 1;
 export const newPose = () => new Float32Array(N + 2);
 
 /* ---------- bystanders: one static mesh each, low resolution ---------- */
