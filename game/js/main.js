@@ -425,6 +425,13 @@ function start(again) { if (swapping) return; initAudio(); hold(false); const fr
 function pause() { if (st !== 'run') return; st = 'pause'; hold(true); show('paused'); $('resume').focus(); }
 function resume() { if (st !== 'pause') return; hold(false); st = 'run'; last = performance.now(); show(''); document.activeElement?.blur?.(); }
 function finish(arrived) { st = 'end'; send(); S.arrived = arrived; S.endT = 0; S.slide = S.stun = S.spin = S.safe = 0; hero.root.visible = true; music(false); play(arrived && M.night ? 'full' : M.call); say(arrived ? M.home : M.late, arrived ? 'good' : ''); S.opened = arrived && !M.night && !store.get('menang', false); if (S.opened) store.set('menang', true); }
+const SHARE = 'Bagikan skor'; let shared = '', shareT = 0;
+// HP membuka menu berbagi bawaan. Laptop menyalin teksnya, karena menu berbagi di sana jarang berisi WhatsApp.
+async function share() {
+  const url = location.origin + location.pathname.replace(/index\.html$/, ''), b = $('share'), note = t => { b.textContent = t; clearTimeout(shareT); shareT = setTimeout(() => { b.textContent = SHARE; }, 3000); };
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ text: shared, url }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${shared} ${url}`); note('Sudah disalin'); } catch { note('Gagal menyalin'); }
+}
 function shopCard() {
   const a = runAd(M.id); $('kios').hidden = !a; if (!a) return; const i = $('kiosimg'); i.hidden = true; i.onload = () => { i.hidden = false; }; if (a.gambar) i.src = a.gambar; else i.removeAttribute('src');
   for (const k of ['nama', 'teks', 'kontak', 'alamat']) { const e = $('kios' + k); e.textContent = a[k] || ''; e.hidden = !a[k]; }
@@ -435,14 +442,14 @@ function result() {
   const tot = rows.reduce((a, r) => a + r[1] * r[2], 0), old = store.get(M.best, null), f = x => x.toLocaleString('id-ID'); if (old === null || tot > old) store.set(M.best, tot);
   $('endtitle').textContent = S.arrived ? M.endHome : M.endLate; $('endsub').textContent = S.arrived ? M.subHome(mmss(sec)) : M.subLate(Math.max(1, Math.ceil((GOAL - S.dist) / 10) * 10)); $('gosahur').hidden = !S.opened; $('change').hidden = !!S.opened;
   $('rows').replaceChildren(...rows.map(r => { const tr = document.createElement('tr'); [r[0], `${r[1]} x ${f(r[2])}`, f(r[1] * r[2] || 0)].forEach((t, i) => { const c = document.createElement(i ? 'td' : 'th'); if (!i) c.scope = 'row'; c.textContent = t; tr.append(c); }); return tr; })); $('total').textContent = f(tot);
-  $('board').replaceChildren(...[{ name: 'Lu', n: S.bag, me: 1 }, ...foes].sort((a, b) => b.n - a.n || (b.me ? 1 : -1)).map(q => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = q.name; b.textContent = q.n; if (q.me) li.className = 'me'; li.append(a, b); return li; })); $('record').textContent = old !== null && tot > old ? `Rekor baru. Sebelumnya ${f(old)}.` : old !== null ? `Skor terbaik: ${f(Math.max(old, tot))}` : 'Skor pertama tercatat di perangkat ini.'; if (S.opened) $('record').textContent += ' Map Sahur sekarang kebuka.'; show('end'); $(S.opened ? 'gosahur' : 'again').focus({ preventScroll: true });
+  $('board').replaceChildren(...[{ name: 'Lu', n: S.bag, me: 1 }, ...foes].sort((a, b) => b.n - a.n || (b.me ? 1 : -1)).map(q => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = q.name; b.textContent = q.n; if (q.me) li.className = 'me'; li.append(a, b); return li; })); $('record').textContent = old !== null && tot > old ? `Rekor baru. Sebelumnya ${f(old)}.` : old !== null ? `Skor terbaik: ${f(Math.max(old, tot))}` : 'Skor pertama tercatat di perangkat ini.'; if (S.opened) $('record').textContent += ' Map Sahur sekarang kebuka.'; shared = `Gua dapat ${f(tot)} poin di War takjil map ${M.night ? 'Sahur' : 'Sore'}, ${S.arrived ? `juara ${rk} dari 5 rebutan takjil. Berani lawan skor gua?` : 'tapi belum sampai rumah. Lu bisa lebih jauh?'}`; $('share').textContent = SHARE; show('end'); $(S.opened ? 'gosahur' : 'again').focus({ preventScroll: true });
 }
 const soundUi = () => { for (const b of document.querySelectorAll('.snd')) { b.setAttribute('aria-pressed', sound); b.textContent = sound ? 'Suara: nyala' : 'Suara: mati'; } setSound(sound); };
 for (const b of document.querySelectorAll('.snd')) b.onclick = () => { sound = !sound; store.set('sound', sound); soundUi(); };
 for (const b of document.querySelectorAll('input[name=map]')) b.onchange = () => pickMap(b.value);
 for (const b of document.querySelectorAll('input[name=who]')) b.onchange = () => pickHero(+b.value);
 $('skip').onclick = () => { if (tut && st === 'run') teachEnd(false); $('skip').blur(); }; $('retrain').onclick = async () => { if (M !== MAPS.sore) await pickMap('sore'); store.set('latih', false); start(true); };
-$('play').onclick = start; $('again').onclick = start; $('change').onclick = menu; $('gosahur').onclick = () => { menu(); pickMap('sahur'); }; $('pausebtn').onclick = pause; $('resume').onclick = resume; $('restart').onclick = start; $('quit').onclick = () => { hold(false); menu(); };
+$('play').onclick = start; $('again').onclick = start; $('change').onclick = menu; $('share').onclick = share; $('gosahur').onclick = () => { menu(); pickMap('sahur'); }; $('pausebtn').onclick = pause; $('resume').onclick = resume; $('restart').onclick = start; $('quit').onclick = () => { hold(false); menu(); };
 $('gfx').value = mode; $('gfx').onchange = e => { mode = e.target.value; store.set('gfx', mode); Q = quality(); scale = 1; tuned(); setShadow(); resize(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', () => pause()); addEventListener('resize', resize);
 cv.addEventListener('webglcontextlost', e => { e.preventDefault(); $('load').hidden = false; $('load').classList.add('err'); $('loadmsg').textContent = 'Memori grafik habis. Muat ulang halaman, lalu pilih grafik Ringan.'; });

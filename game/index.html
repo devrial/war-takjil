@@ -3,6 +3,17 @@
 <head>
 <meta charset="utf-8">
 <title>War takjil</title>
+<meta name="description" content="Rebutan takjil sama empat saingan sebelum adzan maghrib. Main langsung di browser.">
+<meta property="og:title" content="War takjil">
+<meta property="og:description" content="Rebutan takjil sama empat saingan sebelum adzan maghrib. Main langsung di browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://devrial.github.io/war-takjil/game/">
+<meta property="og:image" content="https://devrial.github.io/war-takjil/media/pratinjau.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Pelari berkerudung menunjuk ke jalan kota yang macet menjelang maghrib, dengan tulisan War takjil">
+<meta property="og:locale" content="id_ID">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:search" content="Game lari 3D tiga jalur bertema Ramadhan (endless runner, mirip Subway Surfers). Pemain berlari dari kantor lewat pasar takjil sampai rumah, berebut takjil dengan empat pelari lain, belanja sesuai nota tanpa melebihi budget, dan berpacu dengan waktu maghrib. Tampilan sore keemasan, jalan basah, lampu pasar, dan nota kertas warung.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -87,11 +98,11 @@ details ul{margin:0;padding-left:20px}#best{margin:10px 0 0;font-size:15px}#best
 table{width:100%;border-collapse:collapse;border-top:2px dashed #2a1c1266;border-bottom:2px dashed #2a1c1266;font-variant-numeric:tabular-nums}th,td{padding:2px 0;line-height:1.35;text-align:right;font-weight:500}th{text-align:left}td:last-child{font-weight:800;padding-left:10px}
 #sum{display:flex;justify-content:space-between;align-items:baseline;font:400 24px "Lilita One",sans-serif;margin:8px 0 0}#total{font-size:46px;line-height:1.1}
 h3{font:700 16px/1.2 "Baloo 2",sans-serif;margin:10px 0 4px}#board{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;text-align:center}#board li{background:#2a1c1212;border-radius:4px;padding:5px 2px;font-size:13px;line-height:1.15}#board b{display:block;font:400 22px/1.1 "Lilita One",sans-serif}#board .me{background:var(--green);color:var(--paper)}
-.bon .row button{flex:1 1 150px}.bon button:not(.go){background:var(--green);color:var(--paper)}.bon button:not(.go):hover{background:var(--deep)}
+.bon{padding-bottom:0}.bon .row{position:sticky;bottom:0;margin-top:6px;padding:8px 0 20px;background:var(--paper)}.bon .row button{flex:1 1 auto;padding:8px 10px}#share{min-width:122px}.bon button:not(.go){background:var(--green);color:var(--paper)}.bon button:not(.go):hover{background:var(--deep)}
 
 @media(max-width:700px),(max-height:520px){
  #menu{align-items:flex-end;padding:12px}.board{padding:16px 18px;width:100%;max-width:480px}.board h1{font-size:46px}.board p{margin:4px 0 10px}fieldset{margin-bottom:10px}.row{margin-top:10px}details{margin-top:8px}
- #end{align-items:center;padding:12px}.bon{padding:14px 18px}.bon h2{font-size:24px}.bon p{margin:5px 0 8px}.bon .row{margin-top:8px}.bon .row button{flex-basis:120px;padding:8px 10px}.bon .go{font-size:21px;min-height:52px}
+ #end{align-items:center;padding:12px}.bon{padding:14px 18px 0}.bon h2{font-size:24px}.bon p{margin:5px 0 8px}.bon .row{margin-top:2px;padding:6px 0 12px;gap:6px}.bon .row button{padding:8px}#share{min-width:108px}.bon .go{font-size:21px;min-height:52px}
  .board{padding:14px 16px 4px}.board select{padding:0 6px}.board .snd{padding:8px 12px}.board h1{font-size:40px;text-shadow:3px 3px 0 var(--deep)}#lead{margin:4px 0 8px;font-size:15px;line-height:1.3}.board fieldset{margin-bottom:10px}.board legend{margin-bottom:3px}.board .row{margin-top:10px}.board details{margin-top:6px;padding-top:0}
 }
 @media(max-width:700px){
@@ -153,7 +164,7 @@ h3{font:700 16px/1.2 "Baloo 2",sans-serif;margin:10px 0 4px}#board{list-style:no
 
 <section id="paused" class="scr" aria-label="Jeda" hidden><div class="board"><h2>Istirahat dulu</h2><button id="resume" class="go" type="button">Lanjut lari</button><button id="restart" type="button">Ulang dari awal</button><button class="snd quiet" type="button">Suara: nyala</button><button id="quit" class="quiet" type="button">Kembali ke menu</button></div></section>
 
-<section id="end" class="scr" aria-label="Hasil" hidden><div class="bon"><h2 id="endtitle"></h2><p id="endsub"></p><table><tbody id="rows"></tbody></table><h3 id="boardtitle">Jumlah takjil</h3><ol id="board"></ol><div id="sum"><span>Total</span><span id="total">0</span></div><p id="record"></p><div class="row"><button id="gosahur" class="go" type="button" hidden>Buka map Sahur</button><button id="again" class="go" type="button">Lari lagi</button><button id="change" type="button">Ke menu</button></div></div><aside id="kios" aria-label="Usaha yang pasang banner" hidden><img id="kiosimg" alt="" hidden><div><p>Habis lari, mampir ke sini</p><h3 id="kiosnama"></h3><p id="kiosteks"></p><p id="kioskontak"></p><p id="kiosalamat"></p></div></aside></section>
+<section id="end" class="scr" aria-label="Hasil" hidden><div class="bon"><h2 id="endtitle"></h2><p id="endsub"></p><table><tbody id="rows"></tbody></table><h3 id="boardtitle">Jumlah takjil</h3><ol id="board"></ol><div id="sum"><span>Total</span><span id="total">0</span></div><p id="record"></p><div class="row"><button id="gosahur" class="go" type="button" hidden>Buka map Sahur</button><button id="again" class="go" type="button">Lari lagi</button><button id="share" type="button" aria-live="polite">Bagikan skor</button><button id="change" type="button">Ke menu</button></div></div><aside id="kios" aria-label="Usaha yang pasang banner" hidden><img id="kiosimg" alt="" hidden><div><p>Habis lari, mampir ke sini</p><h3 id="kiosnama"></h3><p id="kiosteks"></p><p id="kioskontak"></p><p id="kiosalamat"></p></div></aside></section>
 
 <div id="load" role="progressbar" aria-label="Menyiapkan game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><h2>War takjil</h2><div id="track0"><div id="bar"></div></div><p id="loadmsg">Pedagang lagi buka lapak...</p></div>
 </main>
